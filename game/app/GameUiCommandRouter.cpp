@@ -109,6 +109,7 @@ routeGameUiCommand(const hh::frontend::UiCommand& command,
   case UiCommandType::SetOverbookingPolicy:
   case UiCommandType::StartMarketingCampaign:
   case UiCommandType::AcceptContract:
+  case UiCommandType::ResolveGuestComplaint:
     if (!hooks.authorityCommand) {
       return unavailable("UI_AUTHORITY_UNAVAILABLE",
                          "This action is not connected to gameplay yet.");

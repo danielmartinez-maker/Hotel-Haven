@@ -307,6 +307,57 @@ void recalculateOverall(SatisfactionBreakdown &satisfaction,
   satisfaction.overall = clampScore(static_cast<int>(
       (weighted + totalWeight / 2) / std::max<std::int64_t>(1, totalWeight)));
 }
+// Adds a signed impact to every score the category and event type influence.
+void applyImpact(GuestPsychologySnapshot &state, ExperienceCategory category,
+                 ExperienceEventType type, int impact) noexcept {
+  const auto apply = [&](int &score) { score = clampScore(score + impact); };
+
+  switch (category) {
+  case ExperienceCategory::Room:
+    apply(state.satisfaction.room);
+    apply(state.operational.environmentComfort);
+    break;
+  case ExperienceCategory::Service:
+    apply(state.satisfaction.service);
+    apply(state.operational.serviceConfidence);
+    break;
+  case ExperienceCategory::Cleanliness:
+    apply(state.satisfaction.cleanliness);
+    apply(state.operational.cleanlinessConfidence);
+    break;
+  case ExperienceCategory::Food:
+    apply(state.satisfaction.food);
+    break;
+  case ExperienceCategory::Amenities:
+    apply(state.satisfaction.amenities);
+    break;
+  case ExperienceCategory::Quiet:
+    apply(state.satisfaction.noise);
+    apply(state.operational.environmentComfort);
+    break;
+  case ExperienceCategory::Convenience:
+    apply(state.satisfaction.convenience);
+    apply(state.operational.serviceConfidence);
+    break;
+  case ExperienceCategory::Value:
+    apply(state.satisfaction.value);
+    apply(state.operational.valuePerception);
+    break;
+  case ExperienceCategory::ArrivalDeparture:
+    apply(state.satisfaction.arrivalDeparture);
+    apply(state.operational.serviceConfidence);
+    break;
+  }
+  if (type == ExperienceEventType::LongCheckInQueue ||
+      type == ExperienceEventType::FastCheckIn) {
+    apply(state.satisfaction.checkIn);
+    apply(state.satisfaction.waits);
+  }
+  if (type == ExperienceEventType::ElevatorDelay ||
+      type == ExperienceEventType::SlowRoomService)
+    apply(state.satisfaction.waits);
+  recalculateOverall(state.satisfaction, state.profile);
+}
 } // namespace
 
 GuestPsychology::GuestPsychology(std::uint64_t campaignSeed) noexcept
@@ -376,53 +427,7 @@ void GuestPsychology::recordExperience(GuestId guestId,
   auto &state = found->second.snapshot;
   const int impact = std::clamp(event.rawImpact, -100, 100);
   const int magnitude = std::abs(impact);
-  const auto apply = [&](int &score) { score = clampScore(score + impact); };
-
-  switch (event.category) {
-  case ExperienceCategory::Room:
-    apply(state.satisfaction.room);
-    apply(state.operational.environmentComfort);
-    break;
-  case ExperienceCategory::Service:
-    apply(state.satisfaction.service);
-    apply(state.operational.serviceConfidence);
-    break;
-  case ExperienceCategory::Cleanliness:
-    apply(state.satisfaction.cleanliness);
-    apply(state.operational.cleanlinessConfidence);
-    break;
-  case ExperienceCategory::Food:
-    apply(state.satisfaction.food);
-    break;
-  case ExperienceCategory::Amenities:
-    apply(state.satisfaction.amenities);
-    break;
-  case ExperienceCategory::Quiet:
-    apply(state.satisfaction.noise);
-    apply(state.operational.environmentComfort);
-    break;
-  case ExperienceCategory::Convenience:
-    apply(state.satisfaction.convenience);
-    apply(state.operational.serviceConfidence);
-    break;
-  case ExperienceCategory::Value:
-    apply(state.satisfaction.value);
-    apply(state.operational.valuePerception);
-    break;
-  case ExperienceCategory::ArrivalDeparture:
-    apply(state.satisfaction.arrivalDeparture);
-    apply(state.operational.serviceConfidence);
-    break;
-  }
-  if (event.type == ExperienceEventType::LongCheckInQueue ||
-      event.type == ExperienceEventType::FastCheckIn) {
-    apply(state.satisfaction.checkIn);
-    apply(state.satisfaction.waits);
-  }
-  if (event.type == ExperienceEventType::ElevatorDelay ||
-      event.type == ExperienceEventType::SlowRoomService)
-    apply(state.satisfaction.waits);
-  recalculateOverall(state.satisfaction, state.profile);
+  applyImpact(state, event.category, event.type, impact);
 
   if (magnitude > 0 && event.memorySalience > 0) {
     GuestMemory memory;
@@ -467,6 +472,36 @@ void GuestPsychology::recordExperience(GuestId guestId,
   complaint.sourceEvent = event.type;
   complaint.magnitude = magnitude;
   state.complaints.push_back(complaint);
+}
+
+bool GuestPsychology::resolveComplaint(GuestId guestId,
+                                       std::size_t complaintIndex,
+                                       int reduction) {
+  const auto found = guests_.find(guestId);
+  if (found == guests_.end())
+    throw std::invalid_argument("guest psychology state not found");
+  auto &state = found->second.snapshot;
+  if (complaintIndex >= state.complaints.size() ||
+      state.complaints[complaintIndex].resolved)
+    return false;
+  auto &complaint = state.complaints[complaintIndex];
+  complaint.resolved = true;
+  const auto memory = std::find_if(
+      state.memories.begin(), state.memories.end(),
+      [&](const GuestMemory &candidate) {
+        return !candidate.resolved && candidate.valence < 0 &&
+               candidate.type == complaint.sourceEvent &&
+               candidate.timestampSeconds == complaint.timestampSeconds &&
+               candidate.locationId == complaint.locationId &&
+               candidate.sourceEntityId == complaint.sourceEntityId;
+      });
+  if (memory == state.memories.end())
+    return true;
+  const int restored = std::clamp(reduction, 0, memory->magnitude);
+  memory->magnitude -= restored;
+  memory->resolved = true;
+  applyImpact(state, memory->category, memory->type, restored);
+  return true;
 }
 
 double GuestPsychology::memoryContribution(const GuestMemory &memory,

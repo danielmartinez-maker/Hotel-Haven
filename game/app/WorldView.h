@@ -55,7 +55,14 @@ struct WorldViewOptions {
   float previewSize{1};
   bool showPreview{}, previewValid{};
   bool reducedMotion{};
+  // Thin walls, doors and furniture; what the build tool would add.
+  const hh::game::ConstructionSnapshot *construction{};
+  const hh::game::ConstructionCommand *ghost{};
 };
+
+// The room a tile belongs to, if any.
+const hh::game::RoomView *roomAtTile(const hh::game::SimulationView &view,
+                                     hh::game::Position tile) noexcept;
 
 void buildWorldScene(
     hh::renderer::RenderScene &out,

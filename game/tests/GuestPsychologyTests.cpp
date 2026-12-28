@@ -820,13 +820,13 @@ void material_experience_persists_in_versioned_save() {
                       }),
           "material guest experience was not retained before save");
   const auto saved = sim.save();
-  require(saved.rfind("HHGS 13 ", 0) == 0,
+  require(saved.rfind("HHGS 14 ", 0) == 0,
           "psychology schema state did not preserve current save version");
   const auto loaded = Simulation::load(saved);
   require(loaded.guestPsychology(guestId) == before,
-          "material psychology history changed across v13 save/load");
+          "material psychology history changed across v14 save/load");
   require(loaded.save() == saved,
-          "v13 psychology save was not byte-stable after round trip");
+          "v14 psychology save was not byte-stable after round trip");
 }
 } // namespace
 

@@ -1,5 +1,5 @@
 #pragma once
-#include "BuildTool.h"
+#include "BuildToolCommands.h"
 #include "GameUiBridge.h"
 #include "GameUiCommandRouter.h"
 #include "InGameUiContract.h"
@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 #include <windows.h>
@@ -72,6 +73,7 @@ private:
 struct Client {
   Simulation simulation;
   hh::game::SimulationView snapshot;
+  hh::game::ConstructionSnapshot construction;
   hh::frontend::GameHudModel hudModel;
   hh::frontend::GameHudController hudController;
   hh::frontend::GameUiRuntime ui;
@@ -108,7 +110,9 @@ struct Client {
   int focusedButton = -1;
   int hoveredButton = -1;
   double pendingSimulationSeconds = 0;
-  std::int64_t previewCostCents{};
+  // Which way thin walls, doors and furniture face; kept between placements.
+  int buildTurns{};
+  std::optional<hh::game::ConstructionCommand> ghost;
   hh::game::EntityId selected{};
   Page page = Page::Guide;
   Tool tool = Tool::Inspect;
@@ -137,6 +141,8 @@ struct Client {
   void scrollPanel(int);
   void key(int);
   void changeFloor(int);
+  void previewBuildAt(hh::game::Position);
+  void rotateBuild();
   bool save();
   bool load();
   bool saveUiPreferences();
@@ -146,13 +152,6 @@ struct Client {
   [[nodiscard]] hh::frontend::UiCommandResult
   dispatchUiCommand(const hh::frontend::UiCommand &command);
 };
-[[nodiscard]] std::string toolName(Tool tool);
-[[nodiscard]] hh::game::CommandResult
-applyBuildTool(Simulation &simulation, Tool tool,
-               hh::game::Position position, std::size_t roomCount);
-[[nodiscard]] hh::game::CommandResult
-previewBuildTool(const Simulation &simulation, Tool tool,
-                 hh::game::Position position, std::size_t roomCount);
 std::wstring wide(const std::string &);
 std::wstring money(std::int64_t);
 std::wstring roomStatus(hh::game::RoomStatus);

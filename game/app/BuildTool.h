@@ -15,7 +15,22 @@ enum class Tool {
   Erase,
   Bathroom,
   StaffRoom,
-  Lobby
+  Lobby,
+  ThinWall,
+  ThinDoor,
+  RemoveThinWall,
+  DoubleBed,
+  SingleBed,
+  Toilet,
+  Sink,
+  Shower,
+  Bath,
+  Lamp,
+  Nightstand,
+  WritingDesk,
+  Chair,
+  Plant,
+  RemoveFurniture
 };
 
 } // namespace hh::client

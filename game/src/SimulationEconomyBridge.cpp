@@ -135,10 +135,12 @@ void SimulationEconomyBridge::reconcile(std::uint64_t sourceId,
   const auto constructionDelta =
       current.constructionCostCents - lastEconomy_.constructionCostCents;
   const auto utilityDelta = current.utilityCostCents - lastEconomy_.utilityCostCents;
+  const auto compensationDelta =
+      current.guestCompensationCents - lastEconomy_.guestCompensationCents;
 
   if (totalRevenueDelta < 0 || foodDelta < 0 || eventDelta < 0 ||
       amenityDelta < 0 || roomDelta < 0 || payrollDelta < 0 || supplyDelta < 0 ||
-      constructionDelta < 0 || utilityDelta < 0)
+      constructionDelta < 0 || utilityDelta < 0 || compensationDelta < 0)
     throw std::logic_error("Simulation economic counters moved backwards");
 
   std::int64_t postedCashDelta = 0;
@@ -172,6 +174,8 @@ void SimulationEconomyBridge::reconcile(std::uint64_t sourceId,
   postCost(EconomicCategory::CapitalExpense, constructionDelta,
            "construction");
   postCost(EconomicCategory::UtilityCost, utilityDelta, "utilities");
+  postCost(EconomicCategory::CompensationCost, compensationDelta,
+           "guest compensation");
 
   const auto legacyCashDelta = current.cashCents - lastEconomy_.cashCents;
   if (postedCashDelta != legacyCashDelta)
@@ -204,6 +208,18 @@ void SimulationEconomyBridge::recordDayBoundary(const SimulationView &current) {
 CommandResult SimulationEconomyBridge::buildTile(Position position, TileKind kind) {
   const auto result = simulation_.buildTile(position, kind);
   reconcile(result.id, "build tile");
+  if (result.ok)
+    synchronizeCapacity();
+  return result;
+}
+
+ConstructionResult SimulationEconomyBridge::executeConstruction(
+    const ConstructionCommand &command) {
+  const auto result = simulation_.executeConstruction(command);
+  reconcile(result.objectIds.empty() ? 0 : result.objectIds.front(),
+            "construction");
+  if (result.ok)
+    synchronizeCapacity();
   return result;
 }
 
@@ -311,6 +327,16 @@ CommandResult SimulationEconomyBridge::closeRoom(EntityId roomId, bool closed) {
 CommandResult SimulationEconomyBridge::removeRoom(EntityId roomId) {
   const auto result = simulation_.removeRoom(roomId);
   reconcile(roomId, "remove room");
+  if (result.ok)
+    synchronizeCapacity();
+  return result;
+}
+
+CommandResult SimulationEconomyBridge::resolveGuestComplaint(
+    EntityId guestId, std::size_t complaintIndex, GuestRecoveryOption option) {
+  const auto result =
+      simulation_.resolveGuestComplaint(guestId, complaintIndex, option);
+  reconcile(guestId, "resolve guest complaint");
   if (result.ok)
     synchronizeCapacity();
   return result;

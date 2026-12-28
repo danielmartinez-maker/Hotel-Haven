@@ -83,6 +83,13 @@ add_executable(hh_world_view_tests game/app/WorldViewTests.cpp)
 target_link_libraries(hh_world_view_tests PRIVATE hh_world_view)
 add_test(NAME hh_world_view_tests COMMAND hh_world_view_tests)
 
+add_library(hh_build_tools STATIC game/app/BuildToolCommands.cpp)
+target_include_directories(hh_build_tools PUBLIC game/app frontend/include)
+target_link_libraries(hh_build_tools PUBLIC hh_game)
+add_executable(hh_build_tool_tests game/app/BuildToolTests.cpp)
+target_link_libraries(hh_build_tool_tests PRIVATE hh_build_tools hh_world_view)
+add_test(NAME hh_build_tool_tests COMMAND hh_build_tool_tests)
+
 add_executable(hh_final07_client_contract_tests game/app/InGameUiContractTests.cpp)
 target_include_directories(hh_final07_client_contract_tests PRIVATE game/app frontend/include)
 add_test(NAME hh_final07_client_contract_tests COMMAND hh_final07_client_contract_tests)
@@ -137,7 +144,7 @@ if(WIN32)
     target_include_directories(hh_game_ui_bridge PUBLIC game/app)
     target_link_libraries(hh_game_ui_bridge PUBLIC hh_game hh_frontend_core)
     add_executable(hh_game_ui_bridge_tests game/app/GameUiBridgeTests.cpp)
-    target_link_libraries(hh_game_ui_bridge_tests PRIVATE hh_game_ui_bridge)
+    target_link_libraries(hh_game_ui_bridge_tests PRIVATE hh_game_ui_bridge hh_build_tools)
     add_test(NAME hh_game_ui_bridge_tests COMMAND hh_game_ui_bridge_tests)
     add_executable(hh_game_ui_command_router_tests game/app/GameUiCommandRouterTests.cpp)
     target_link_libraries(hh_game_ui_command_router_tests PRIVATE hh_game_ui_bridge)
@@ -153,6 +160,7 @@ if(WIN32)
     target_compile_definitions(hotel_haven PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
     target_link_libraries(hotel_haven PRIVATE
         hh_game
+        hh_build_tools
         hh_world_view
         hh_runtime_world_assets
         hh_frame_pipeline

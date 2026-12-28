@@ -226,23 +226,6 @@ LRESULT CALLBACK procedure(HWND window, UINT message, WPARAM wp, LPARAM lp) {
   return DefWindowProcW(window, message, wp, lp);
 }
 
-void updateBuildPreview(Client &c, Position position) {
-  const auto check =
-      previewBuildTool(c.simulation, c.tool, position, c.snapshot.rooms.size());
-  c.previewValid = check.ok;
-  c.buildPreview = {};
-  c.buildPreview.requestId = ++c.previewRequestSerial;
-  c.buildPreview.itemId = toolName(c.tool);
-  c.buildPreview.valid = check.ok;
-  c.buildPreview.reasonCode = check.ok ? std::string{} : "BUILD_REJECTED";
-  c.buildPreview.reasonText = check.message;
-  c.buildPreview.floor = position.floor;
-  c.buildPreview.x = position.x;
-  c.buildPreview.y = position.y;
-  c.notice = check.ok ? L"Placement preview · click to build" : wide(check.message);
-  c.refreshUi();
-}
-
 void performUiAction(Client &c, hh::frontend::UiAction action) {
   switch (clientUiIntent(action)) {
   case ClientUiIntent::FocusPrevious:
@@ -275,6 +258,7 @@ void performUiAction(Client &c, hh::frontend::UiAction action) {
     c.ui.openInspector(0);
     c.buildPreview = {};
     c.previewValid = false;
+    c.ghost.reset();
     c.refresh();
     return;
   case ClientUiIntent::HudCommand:
@@ -336,6 +320,7 @@ Client::Client() : simulation(Simulation::tutorial(20260907)), hudController(hud
     throw std::runtime_error("Cannot create Hotel Haven UI fonts");
   applyClientUiScale(uiSettings.scalePercent());
   snapshot = simulation.view(false);
+  construction = simulation.physicalSimulation().constructionSnapshot();
   refreshUi();
   camera.setTarget({static_cast<float>(snapshot.width) * .5f, 0,
                     static_cast<float>(snapshot.height) * .5f});
@@ -394,6 +379,7 @@ bool Client::rebuildFonts(int scalePercent) noexcept {
 
 void Client::refresh() {
   snapshot = simulation.view(false);
+  construction = simulation.physicalSimulation().constructionSnapshot();
   refreshUi();
   if (window)
     InvalidateRect(window, nullptr, FALSE);
@@ -452,12 +438,12 @@ void Client::hover(int x, int y) {
   hoverX = p ? p->x : -1;
   hoverY = p ? p->y : -1;
   previewTool = tool;
-  previewCostCents = 0;
   if (p && tool != Tool::Inspect) {
-    updateBuildPreview(*this, *p);
+    previewBuildAt(*p);
   } else {
     previewValid = false;
     buildPreview = {};
+    ghost.reset();
     refreshUi();
   }
   InvalidateRect(window, nullptr, FALSE);
@@ -470,23 +456,20 @@ void Client::mapClick(int x, int y) {
   if (tool == Tool::Inspect) {
     selected = 0;
     ui.openInspector(0);
-    for (const auto &r : snapshot.rooms) {
-      if (r.floor == floor && pos->x >= r.x && pos->x < r.x + r.width &&
-          pos->y >= r.y && pos->y < r.y + r.height) {
-        const auto response = ui.dispatchUiCommand(
-            hh::frontend::UiCommand{hh::frontend::UiCommandType::OpenInspector, r.id});
-        if (!response.ok)
-          notice = wide(response.message);
-        break;
-      }
+    if (const auto *room = roomAtTile(snapshot, *pos)) {
+      const auto response = ui.dispatchUiCommand(hh::frontend::UiCommand{
+          hh::frontend::UiCommandType::OpenInspector, room->id});
+      if (!response.ok)
+        notice = wide(response.message);
     }
     refresh();
     return;
   }
   if (!buildPreview.valid || buildPreview.floor != pos->floor ||
       buildPreview.x != pos->x || buildPreview.y != pos->y ||
-      buildPreview.itemId != toolName(tool))
-    updateBuildPreview(*this, *pos);
+      buildPreview.itemId != toolName(tool) ||
+      buildPreview.rotationQuarterTurns != buildTurns)
+    previewBuildAt(*pos);
   const hh::frontend::UiCommand command{
       hh::frontend::UiCommandType::BuildConfirm, 0,
       static_cast<std::int64_t>(buildPreview.requestId),
@@ -498,6 +481,7 @@ void Client::mapClick(int x, int y) {
   hoverX = hoverY = -1;
   previewValid = false;
   buildPreview = {};
+  ghost.reset();
   refresh();
 }
 
@@ -509,6 +493,7 @@ void Client::changeFloor(int requested) {
   hoverX = hoverY = -1;
   buildPreview = {};
   previewValid = false;
+  ghost.reset();
   refreshUi();
 }
 
@@ -550,6 +535,10 @@ void Client::key(int k) {
   if (k == VK_LEFT) {
     performUiAction(*this, hh::frontend::UiAction::NavigatePrevious);
     return;
+  }
+  if (k == 'R' && toolRotates(tool)) {
+    const auto turned = ui.dispatchUiCommand(UiCommand{UiCommandType::BuildRotate});
+    if (!turned.ok) notice = wide(turned.message);
   }
   if (k == 'Q') camera.rotateSnapped(-1);
   if (k == 'E') camera.rotateSnapped(1);
@@ -826,7 +815,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR commandLine, int show) 
           {c.floor, c.selected, c.overlay, c.hoverX, c.hoverY,
            c.tool == Tool::Bedroom ? 6.f : 1.f,
            c.tool != Tool::Inspect, c.previewValid,
-           c.uiSettings.reducedMotion()},
+           c.uiSettings.reducedMotion(), &c.construction,
+           c.ghost ? &*c.ghost : nullptr},
           &c.worldAssets);
       composeVisibleFrame(
           scene, composer,

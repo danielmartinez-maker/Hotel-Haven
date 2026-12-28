@@ -55,6 +55,7 @@ struct BuildJobSnapshot {
 
 struct ConstructionSnapshot {
   std::vector<ConstructionObjectView> objects;
+  std::vector<ConstructionEdgeView> edges;
   std::vector<BuildJobSnapshot> buildJobs;
   ConstructionMaterials availableMaterials;
   ConstructionMaterials reservedMaterials;

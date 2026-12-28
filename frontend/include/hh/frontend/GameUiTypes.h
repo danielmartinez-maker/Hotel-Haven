@@ -26,7 +26,8 @@ enum class AlertSeverity { Info, Warning, Critical };
 enum class UiCommandType {
     None, SetSimulationSpeed, OpenInspector, OpenManagementPanel, SetOverlay, BuildConfirm,
     BuildRotate, BuildCancel, AssignDepartmentManager, SetFutureRate, SetOverbookingPolicy,
-    StartMarketingCampaign, AcceptContract, SaveGame, LoadGame, PauseGame, OpenSettings
+    StartMarketingCampaign, AcceptContract, SaveGame, LoadGame, PauseGame, OpenSettings,
+    ResolveGuestComplaint
 };
 
 struct UiCommand {
@@ -51,9 +52,12 @@ struct HudSnapshot {
 };
 struct DiagnosticSnapshot { std::string code; std::string message; EntityId sourceEntityId{}; std::uint64_t causalParentId{}; };
 struct FieldSnapshot { std::string label; std::string value; };
+// Something the player can do about an inspected entity right now.
+struct UiActionSnapshot { std::string label; UiCommand command; };
 struct UiEntitySnapshot {
     EntityId id{}; InspectorKind kind{InspectorKind::Room}; std::string title;
     std::vector<FieldSnapshot> fields; std::vector<DiagnosticSnapshot> diagnostics;
+    std::vector<UiActionSnapshot> actions;
 };
 struct BuildCatalogItem {
     std::string id; std::string name; std::string category; std::int64_t costCents{};

@@ -384,8 +384,9 @@ static LayoutOutcome run_layout_campaign(bool efficient) {
   LayoutOutcome outcome;
   int guests = 0;
   std::set<EntityId> launchReservationIds;
+  // One leader per booking: couples and families share a single room.
   for (const auto &person : s.view().people)
-    if (person.kind == PersonKind::Guest) {
+    if (person.kind == PersonKind::Guest && person.partyIndex == 0) {
       launchReservationIds.insert(person.reservationId);
       ++guests;
     }
@@ -708,9 +709,9 @@ static void invalid_inputs_are_rejected() {
   require(!s.loadDefinitions(R"({"utilityPerRoomDayCents":1.5})"),
           "fractional smallest-currency utility cost accepted");
   auto saved = s.save();
-  auto pos = saved.find("HHGS 13 16 32 20 3");
+  auto pos = saved.find("HHGS 14 16 32 20 3");
   require(pos == 0, "unexpected save header");
-  saved.replace(std::string("HHGS 13 16 ").size(), 2, "99");
+  saved.replace(std::string("HHGS 14 16 ").size(), 2, "99");
   bool rejected = false;
   try {
     (void)Simulation::load(saved);
@@ -1297,22 +1298,22 @@ static void long_campaign_bounds_transient_history() {
           "bounded campaign state did not round-trip through the save");
 }
 
-static void hhgs12_migrates_to_v13_checkin_state() {
+static void hhgs12_migrates_to_current_checkin_state() {
   auto source = Simulation::tutorial(89);
   const auto sourceView = source.view();
   auto legacy = source.save();
-  require(legacy.rfind("HHGS 13 ", 0) == 0,
-          "migration fixture was not emitted as HHGS 13");
+  require(legacy.rfind("HHGS 14 ", 0) == 0,
+          "migration fixture was not emitted as HHGS 14");
   const auto checkInSection = legacy.find("RESERVATION_CHECKIN_STATE ");
   require(checkInSection != std::string::npos,
-          "HHGS 13 save omitted reservation check-in state");
+          "save omitted reservation check-in state");
   legacy.erase(checkInSection);
-  legacy.replace(0, std::string("HHGS 13 ").size(), "HHGS 12 ");
+  legacy.replace(0, std::string("HHGS 14 ").size(), "HHGS 12 ");
 
   auto migrated = Simulation::load(legacy);
   const auto migratedView = migrated.view();
-  require(migrated.save().rfind("HHGS 13 ", 0) == 0,
-          "HHGS 12 save did not migrate to HHGS 13");
+  require(migrated.save().rfind("HHGS 14 ", 0) == 0,
+          "HHGS 12 save did not migrate to HHGS 14");
   require(migratedView.rooms.size() == sourceView.rooms.size() &&
               migratedView.people.size() == sourceView.people.size() &&
               migratedView.economy.cashCents == sourceView.economy.cashCents,
@@ -1382,7 +1383,7 @@ int main() {
     turnover_resources_and_accounts();
     deterministic_save_continuation();
     layout_has_consequences();
-    hhgs12_migrates_to_v13_checkin_state();
+    hhgs12_migrates_to_current_checkin_state();
     excessive_checkin_delays_release_walked_guests();
     poor_layout_lowers_service_quality();
     construction_preview_is_authoritative_and_read_only();

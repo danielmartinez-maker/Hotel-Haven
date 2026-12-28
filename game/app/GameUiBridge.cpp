@@ -1,6 +1,8 @@
 #include "GameUiBridge.h"
 
 #include "hh/game/EconomyRuntime.h"
+#include "hh/game/GuestRecovery.h"
+#include "hh/game/GuestStay.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -426,6 +428,149 @@ void mapEconomy(const hh::game::SimulationView& view,
   }
 }
 
+const char* complaintText(hh::game::ComplaintType type) noexcept {
+  using hh::game::ComplaintType;
+  switch (type) {
+  case ComplaintType::CheckInDelay: return "Slow check-in";
+  case ComplaintType::RoomReadiness: return "Room was not ready";
+  case ComplaintType::Cleanliness: return "Dirty room";
+  case ComplaintType::Maintenance: return "Something is broken";
+  case ComplaintType::FoodService: return "Poor food service";
+  case ComplaintType::ElevatorDelay: return "Slow elevator";
+  case ComplaintType::Noise: return "Noise at night";
+  case ComplaintType::StaffConduct: return "Rude staff";
+  case ComplaintType::ServiceFailure: return "Poor service";
+  }
+  return "Complaint";
+}
+
+const char* memoryText(hh::game::ExperienceEventType type) noexcept {
+  using hh::game::ExperienceEventType;
+  switch (type) {
+  case ExperienceEventType::FastCheckIn: return "Quick check-in";
+  case ExperienceEventType::LongCheckInQueue: return "Long check-in queue";
+  case ExperienceEventType::RoomNotReady: return "Room not ready";
+  case ExperienceEventType::FreeUpgrade: return "Free upgrade";
+  case ExperienceEventType::DirtyBathroom: return "Dirty bathroom";
+  case ExperienceEventType::ExcellentRoomCleanliness: return "Spotless room";
+  case ExperienceEventType::BrokenAC: return "Broken air conditioning";
+  case ExperienceEventType::QuickMaintenanceRecovery: return "Quick repair";
+  case ExperienceEventType::GreatMeal: return "Great meal";
+  case ExperienceEventType::SlowRoomService: return "Slow room service";
+  case ExperienceEventType::ElevatorDelay: return "Slow elevator";
+  case ExperienceEventType::NoiseDisturbance: return "Noisy night";
+  case ExperienceEventType::StaffRudeness: return "Rude staff";
+  case ExperienceEventType::StaffExceptionalService: return "Excellent service";
+  }
+  return "Something happened";
+}
+
+std::string recoveryText(hh::game::GuestRecoveryOption option,
+                         std::int64_t nightlyRateCents) {
+  using hh::game::GuestRecoveryOption;
+  switch (option) {
+  case GuestRecoveryOption::ApologyOnly: return "Apologise";
+  case GuestRecoveryOption::FreeDrink: return "Offer a free drink";
+  case GuestRecoveryOption::PartialRoomRefund:
+    return "Refund up to " + cents(nightlyRateCents / 2);
+  case GuestRecoveryOption::FullNightRefund:
+    return "Refund up to " + cents(nightlyRateCents);
+  case GuestRecoveryOption::RoomUpgrade: return "Move to a better room";
+  }
+  return "Make it right";
+}
+
+// Adds where a booking is, what its guests need and remember, and what the
+// player can do about each open complaint.
+void describeStay(UiEntitySnapshot& entity, std::vector<AlertSnapshot>& alerts,
+                  std::uint64_t& revision,
+                  const hh::game::Simulation& simulation,
+                  const hh::game::SimulationView& view,
+                  const hh::game::ReservationView& reservation,
+                  const hh::game::PersonView& person) {
+  const auto leader = std::find_if(
+      view.people.begin(), view.people.end(), [&](const auto& candidate) {
+        return candidate.reservationId == reservation.id &&
+               candidate.partyIndex == 0;
+      });
+  const auto* leading = leader == view.people.end() ? nullptr : &*leader;
+  const auto stage = hh::game::guestStayStage(reservation, leading);
+  // The panel shows as many facts as fit, so the story of the stay goes ahead
+  // of the technical ones.
+  std::vector<hh::frontend::FieldSnapshot> facts;
+  const auto publish = [&] {
+    entity.fields.insert(entity.fields.begin(), facts.begin(), facts.end());
+  };
+  facts.push_back({"Stage", hh::game::guestStayStageName(stage)});
+  facts.push_back({"Party of", std::to_string(reservation.partySize)});
+  hashValue(revision, static_cast<std::uint64_t>(stage));
+  if (person.partyIndex != 0) {
+    facts.push_back({"Travelling with", reservation.guestName});
+    publish();
+    return;
+  }
+
+  const auto psychology = hh::game::detail::liveGuestPsychology(
+      reservation, leading, view.elapsedSeconds);
+  const auto& needs = psychology.needs;
+  facts.push_back({"Rest / hunger / hygiene",
+                           std::to_string(needs.energy) + " / " +
+                               std::to_string(needs.hunger) + " / " +
+                               std::to_string(needs.hygiene)});
+  const auto& scores = psychology.satisfaction;
+  facts.push_back({"Room / clean / quiet",
+                           std::to_string(scores.room) + " / " +
+                               std::to_string(scores.cleanliness) + " / " +
+                               std::to_string(scores.noise)});
+  if (reservation.compensationCents > 0)
+    facts.push_back(
+        {"Compensation", cents(reservation.compensationCents)});
+  constexpr std::size_t shownMemories = 3;
+  for (std::size_t index = 0;
+       index < std::min(shownMemories, psychology.memories.size()); ++index) {
+    const auto& memory =
+        psychology.memories[psychology.memories.size() - 1 - index];
+    facts.push_back({"Remembers", memoryText(memory.type)});
+  }
+
+  for (const int need : {needs.energy, needs.hunger, needs.hygiene})
+    hashValue(revision, static_cast<std::uint64_t>(need));
+  hashValue(revision, psychology.memories.size());
+  hashValue(revision, static_cast<std::uint64_t>(reservation.compensationCents));
+  for (std::size_t index = 0; index < psychology.complaints.size(); ++index) {
+    const auto& complaint = psychology.complaints[index];
+    const std::string what = complaintText(complaint.type);
+    hashText(revision, what);
+    hashValue(revision, complaint.resolved ? 1U : 0U);
+    if (complaint.resolved) {
+      facts.push_back({"Made right", what});
+      continue;
+    }
+    entity.diagnostics.push_back(
+        {"COMPLAINT", what, complaint.sourceEntityId, 0});
+    alerts.push_back({alertId(0x1300000000000000ULL + (index << 40), person.id),
+                      AlertSeverity::Warning, person.id, "GUEST_COMPLAINT",
+                      person.name + ": " + what, 0, false});
+    using hh::game::GuestRecoveryOption;
+    for (const auto option :
+         {GuestRecoveryOption::ApologyOnly, GuestRecoveryOption::FreeDrink,
+          GuestRecoveryOption::PartialRoomRefund,
+          GuestRecoveryOption::FullNightRefund,
+          GuestRecoveryOption::RoomUpgrade})
+      if (simulation
+              .guestRecoveryUnavailableReason(reservation.id, index, option)
+              .empty()) {
+        entity.actions.push_back(
+            {what + ": " + recoveryText(option, reservation.nightlyRateCents),
+             {hh::frontend::UiCommandType::ResolveGuestComplaint,
+              reservation.id, static_cast<std::int64_t>(index),
+              static_cast<std::int64_t>(option)}});
+        hashValue(revision, static_cast<std::uint64_t>(option));
+      }
+  }
+  publish();
+}
+
 } // namespace
 
 hh::frontend::SimulationSnapshot
@@ -499,10 +644,18 @@ makeGameUiSnapshotSource(const hh::game::Simulation& simulation,
         {"Cleanliness", percentage(room.cleanliness)},
         {"Condition", percentage(room.condition)},
         {"Nightly rate", cents(room.nightlyRateCents)},
+        {"Beds / sleeps", std::to_string(room.beds) + " / " +
+                              std::to_string(room.capacity)},
+        {"Size", room.prefab ? std::to_string(room.width) + " x " +
+                                   std::to_string(room.height)
+                             : std::to_string(room.tiles.size()) + " tiles"},
         {"Reachable", room.reachable ? "Yes" : "No"},
         {"Closed", room.closed ? "Yes" : "No"}};
 
-    if (!room.reachable) {
+    // An unfinished room is work in progress, not an emergency.
+    for (const auto& missing : room.diagnostics)
+      entity.diagnostics.push_back({"ROOM_INCOMPLETE", missing, room.id, 0});
+    if (!room.reachable && room.diagnostics.empty()) {
       entity.diagnostics.push_back(
           {"ROOM_UNREACHABLE", "No route to the guest entrance", room.id, 0});
       out.alerts.push_back(
@@ -544,6 +697,10 @@ makeGameUiSnapshotSource(const hh::game::Simulation& simulation,
     hashValue(revision, static_cast<std::uint64_t>(std::lround(room.condition * 100.0)));
     hashValue(revision, room.reachable ? 1U : 0U);
     hashValue(revision, room.closed ? 1U : 0U);
+    hashValue(revision, static_cast<std::uint64_t>(room.capacity));
+    hashValue(revision, static_cast<std::uint64_t>(room.tiles.size()));
+    for (const auto& missing : room.diagnostics)
+      hashText(revision, missing);
   }
 
   for (const auto& person : view.people) {
@@ -584,6 +741,7 @@ makeGameUiSnapshotSource(const hh::game::Simulation& simulation,
             std::max(0, reservation->departureDay - reservation->arrivalDay);
         entity.fields.push_back(
             {"Stay", std::to_string(nights) + (nights == 1 ? " night" : " nights")});
+        describeStay(entity, out.alerts, revision, simulation, view, *reservation, person);
       }
     }
     out.entities.push_back(std::move(entity));

@@ -8,6 +8,7 @@
 #include "hh/game/StaffOptimization.h"
 #include "hh/game/Workforce.h"
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -37,6 +38,7 @@ struct GoalSelection;
 struct GuestGroup;
 struct SatisfactionBreakdown;
 struct ExperienceEvent;
+enum class GuestRecoveryOption;
 
 struct Position {
   int floor{};
@@ -172,6 +174,15 @@ struct RoomView {
   EntityId reservationId{};
   bool reachable{};
   bool closed{};
+  // A prefab fills its rectangle and has built-in furniture. Other rooms are
+  // whatever walls and doors enclose; their rectangle is only a bounding box.
+  bool prefab{true};
+  // How many guests the beds sleep.
+  int capacity{};
+  // Tiles of an enclosed room in y, x order; empty for a prefab.
+  std::vector<Position> tiles;
+  // Why an enclosed room cannot be sold yet; empty when it is complete.
+  std::vector<std::string> diagnostics;
 };
 struct GuestProfileView {
   GuestArchetype archetype{GuestArchetype::BudgetLeisure};
@@ -219,6 +230,8 @@ struct PersonView {
   int breakMinutesTakenToday{};
   double trainingProgress{};
   EmployeeContract contract;
+  // 0 is the guest who books, queues and speaks for the party.
+  int partyIndex{};
 };
 struct ReservationView {
   EntityId id{};
@@ -238,6 +251,9 @@ struct ReservationView {
   GuestProfileView profile;
   std::string psychologyArchive;
   std::string guestGroupArchive;
+  int partySize{1};
+  // Refunds and treats already given for this stay.
+  std::int64_t compensationCents{};
 };
 struct TaskView {
   EntityId id{};
@@ -276,6 +292,7 @@ struct EconomyView {
   std::int64_t supplyCostCents{};
   std::int64_t constructionCostCents{};
   std::int64_t utilityCostCents{};
+  std::int64_t guestCompensationCents{};
   double occupancy{};
   double reputation{};
   int completedStays{};
@@ -406,6 +423,15 @@ public:
   finalizeStaySatisfaction(EntityId guestId) const;
   CommandResult recordGuestExperience(EntityId guestId,
                                       const ExperienceEvent &event);
+  // Makes up for one open complaint of a guest who is still staying. The index
+  // is the complaint's position in guestPsychology(guestId).complaints.
+  CommandResult resolveGuestComplaint(EntityId guestId,
+                                      std::size_t complaintIndex,
+                                      GuestRecoveryOption option);
+  // Empty when the option can be used now, otherwise why it cannot.
+  [[nodiscard]] std::string
+  guestRecoveryUnavailableReason(EntityId guestId, std::size_t complaintIndex,
+                                 GuestRecoveryOption option) const;
 
   [[nodiscard]] LogisticsSnapshot logisticsSnapshot(bool includeHistory = true) const;
   [[nodiscard]] HousekeepingSnapshot housekeepingSnapshot(bool includeHistory = true) const;
@@ -443,6 +469,7 @@ public:
   static Simulation load(std::string_view data);
 
 private:
+  static Simulation loadSave(std::string_view data);
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

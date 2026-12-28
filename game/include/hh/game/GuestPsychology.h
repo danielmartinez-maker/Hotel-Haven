@@ -2,6 +2,7 @@
 
 #include "hh/game/Simulation.h"
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <random>
@@ -235,6 +236,10 @@ public:
   void updateExpectations(GuestId guestId,
                           const GuestExpectationInputs &inputs);
   void recordExperience(GuestId guestId, const ExperienceEvent &event);
+  // Makes good part of the incident behind a complaint and closes it. Returns
+  // false, changing nothing, if there is no open complaint at that index.
+  bool resolveComplaint(GuestId guestId, std::size_t complaintIndex,
+                        int reduction);
 
   [[nodiscard]] static double
   memoryContribution(const GuestMemory &memory,

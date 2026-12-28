@@ -29,6 +29,7 @@ add_library(hh_game
 
   # FINAL-01 construction/building systems.
   src/Construction.cpp
+  src/RoomTopology.cpp
   src/BuildJobs.cpp
   src/BuildingSystems.cpp
   src/ElevatorDispatch.cpp
@@ -41,6 +42,7 @@ add_library(hh_game
   src/GuestExpectations.cpp
   src/GuestLoyalty.cpp
   src/GuestReviews.cpp
+  src/GuestRecovery.cpp
   src/SimulationPsychology.cpp
 
   # FINAL-03 workforce/organization/optimizer.
@@ -76,14 +78,14 @@ if(HH_GAME_BUILD_TESTS)
   add_test(NAME hh_game_tests COMMAND hh_game_tests)
 
   # FINAL-01.
-  foreach(final01_test Construction BuildJob BuildingSystems ConstructionSave ElevatorDispatchSoak)
+  foreach(final01_test Construction RoomTopology RoomConstruction BuildJob BuildingSystems ConstructionSave ElevatorDispatchSoak)
     add_executable(hh_${final01_test}_tests tests/${final01_test}Tests.cpp)
     target_link_libraries(hh_${final01_test}_tests PRIVATE hh_game)
     add_test(NAME ${final01_test} COMMAND hh_${final01_test}_tests)
   endforeach()
 
   # FINAL-02.
-  foreach(final02_test GuestPsychology GuestGoal GuestReview GuestDeterminism GuestSatisfaction GuestExpectation)
+  foreach(final02_test GuestPsychology GuestGoal GuestReview GuestDeterminism GuestSatisfaction GuestExpectation GuestRecovery GuestStay)
     add_executable(hh_${final02_test}_tests tests/${final02_test}Tests.cpp)
     target_link_libraries(hh_${final02_test}_tests PRIVATE hh_game)
     add_test(NAME ${final02_test} COMMAND hh_${final02_test}_tests)
