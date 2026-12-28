@@ -1,6 +1,6 @@
 #pragma once
 
-#include "BuildTool.h"
+#include "BuildToolCommands.h"
 #include "hh/frontend/GameUiTypes.h"
 #include <optional>
 #include <string_view>
@@ -12,6 +12,18 @@ struct LiveBuildCatalogEntry {
   Tool tool{Tool::Inspect};
   hh::frontend::BuildCatalogItem item;
 };
+
+[[nodiscard]] inline LiveBuildCatalogEntry
+constructionEntry(Tool tool, const char* category, std::int64_t costCents) {
+  const auto name = toolName(tool);
+  return {tool, {name, name, category, costCents, {}, 0}};
+}
+
+[[nodiscard]] inline LiveBuildCatalogEntry furnitureEntry(Tool tool) {
+  return constructionEntry(
+      tool, "Furniture",
+      hh::game::detail::constructionDefinition(furnitureType(tool))->costCents);
+}
 
 [[nodiscard]] inline const std::vector<LiveBuildCatalogEntry>&
 liveBuildCatalogEntries() {
@@ -32,6 +44,23 @@ liveBuildCatalogEntries() {
       {Tool::Bathroom, {"Bathroom", "Bathroom", "Rooms", 500, {}, 0}},
       {Tool::StaffRoom, {"Staff room", "Staff room", "Staff", 500, {}, 0}},
       {Tool::Lobby, {"Lobby", "Lobby", "Public", 500, {}, 0}},
+      constructionEntry(Tool::ThinWall, "Room walls",
+                        hh::game::detail::wallCostCents),
+      constructionEntry(Tool::ThinDoor, "Room walls",
+                        hh::game::detail::doorCostCents),
+      constructionEntry(Tool::RemoveThinWall, "Room walls", 0),
+      furnitureEntry(Tool::DoubleBed),
+      furnitureEntry(Tool::SingleBed),
+      furnitureEntry(Tool::Toilet),
+      furnitureEntry(Tool::Sink),
+      furnitureEntry(Tool::Shower),
+      furnitureEntry(Tool::Bath),
+      furnitureEntry(Tool::Lamp),
+      furnitureEntry(Tool::Nightstand),
+      furnitureEntry(Tool::WritingDesk),
+      furnitureEntry(Tool::Chair),
+      furnitureEntry(Tool::Plant),
+      constructionEntry(Tool::RemoveFurniture, "Furniture", 0),
   };
   return entries;
 }

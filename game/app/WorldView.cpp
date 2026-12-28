@@ -129,6 +129,141 @@ void bed(RenderScene &s, int f, float x, float z, const WorldAssetSet *assets) {
   box(s, f, x + 1.10f, z - .65f, .98f, .32f, .32f, .28f, gold);
 }
 
+// Places parts of one piece of furniture relative to its centre, turned
+// clockwise as seen from above. Offsets and sizes are for the unturned piece.
+struct Fixture {
+  RenderScene &scene;
+  int floor;
+  float x, z;
+  int turns;
+  const WorldAssetSet *assets;
+  RenderCategory category{RenderCategory::Object};
+
+  void part(float dx, float dz, float y, float w, float d, float h,
+            Color color) const {
+    const auto at = rotateY({dx, 0, dz}, yaw());
+    if (turns % 2 != 0)
+      std::swap(w, d);
+    box(scene, floor, x + at.x, z + at.z, y, w, d, h, color, category);
+  }
+  bool mesh(float y, float w, float d, float h,
+            const std::optional<WorldAssetVisual> WorldAssetSet::*visual,
+            Color tint = {1, 1, 1, 1}) const {
+    return assets && fittedMesh(scene, floor, x, z, y, w, d, h,
+                                assets->*visual, tint, category, yaw());
+  }
+  [[nodiscard]] float yaw() const {
+    return -1.5707963f * static_cast<float>(turns);
+  }
+};
+
+constexpr Color porcelain{.94f, .95f, .93f, 1}, steel{.62f, .67f, .69f, 1},
+    glass{.63f, .79f, .77f, .55f};
+
+void furniture(RenderScene &s, const ConstructionObjectView &object,
+               const WorldAssetSet *assets) {
+  const auto &type = object.typeId;
+  const Fixture f{s,
+                  object.origin.floor,
+                  static_cast<float>(object.origin.x) +
+                      static_cast<float>(object.width) * .5f,
+                  static_cast<float>(object.origin.y) +
+                      static_cast<float>(object.height) * .5f,
+                  hh::game::detail::normalizedQuarterTurns(
+                      object.rotationQuarterTurns),
+                  assets};
+  if (type == "double_bed" || type == "single_bed" || type == "guest_bed") {
+    // A compact bed lies across its two tiles; the others lie along them.
+    Fixture bedding = f;
+    if (type == "guest_bed")
+      bedding.turns = (bedding.turns + 3) % 4;
+    const float w = type == "double_bed" ? 1.75f : .85f;
+    if (type == "double_bed" &&
+        bedding.mesh(.58f, w, 1.9f, 1.16f, &WorldAssetSet::guestBed))
+      return;
+    bedding.part(0, .02f, .22f, w, 1.86f, .34f, wood);
+    bedding.part(0, .04f, .48f, w - .06f, 1.80f, .20f, cream);
+    bedding.part(0, .35f, .59f, w - .02f, 1.15f, .10f, teal);
+    bedding.part(0, -.62f, .64f, w - .22f, .36f, .14f, {.99f, .97f, .88f, 1});
+    bedding.part(0, -.92f, .55f, w, .10f, 1.0f, wood);
+  } else if (type == "nightstand") {
+    if (!f.mesh(.32f, .6f, .6f, .64f, &WorldAssetSet::nightstand))
+      f.part(0, 0, .32f, .6f, .6f, .64f, wood);
+  } else if (type == "toilet") {
+    if (!f.mesh(.32f, .52f, .72f, .6f, &WorldAssetSet::bathroomToilet))
+      f.part(0, .08f, .24f, .46f, .56f, .42f, porcelain);
+    f.part(0, -.34f, .62f, .5f, .2f, .5f, porcelain);
+  } else if (type == "sink") {
+    if (!f.mesh(.59f, .8f, .6f, 1.18f, &WorldAssetSet::bathroomVanity)) {
+      f.part(0, -.1f, .42f, .7f, .5f, .84f, wood);
+      f.part(0, -.1f, .88f, .8f, .6f, .10f, porcelain);
+    }
+  } else if (type == "shower") {
+    f.part(0, 0, .08f, .94f, .94f, .10f, porcelain);
+    if (!f.mesh(1.f, .92f, .08f, 1.8f, &WorldAssetSet::showerGlass, glass))
+      f.part(0, .44f, 1.f, .92f, .05f, 1.8f, glass);
+    f.part(0, -.42f, 1.1f, .06f, .06f, 2.f, steel);
+    f.part(0, -.30f, 2.05f, .26f, .26f, .06f, steel);
+  } else if (type == "bath") {
+    f.part(0, 0, .30f, 1.8f, .84f, .5f, porcelain);
+    f.part(0, 0, .56f, 1.56f, .62f, .04f, {.55f, .78f, .84f, 1});
+    f.part(-.82f, 0, .72f, .06f, .10f, .3f, steel);
+  } else if (type == "light") {
+    f.part(0, 0, .05f, .32f, .32f, .06f, steel);
+    f.part(0, 0, .75f, .05f, .05f, 1.4f, steel);
+    f.part(0, 0, 1.5f, .40f, .40f, .32f, gold);
+  } else if (type == "desk") {
+    if (!f.mesh(.40f, 1.7f, .7f, .80f, &WorldAssetSet::guestDesk)) {
+      f.part(0, 0, .76f, 1.7f, .7f, .08f, wood);
+      f.part(-.75f, 0, .38f, .10f, .6f, .70f, wood);
+      f.part(.75f, 0, .38f, .10f, .6f, .70f, wood);
+    }
+  } else if (type == "chair") {
+    f.part(0, 0, .25f, .48f, .48f, .46f, teal);
+    f.part(0, -.22f, .70f, .48f, .08f, .5f, teal);
+  } else if (type == "plant") {
+    plant(s, f.floor, f.x, f.z, assets);
+  } else if (type.ends_with("_elevator")) {
+    f.part(0, 0, 1.2f, .94f, .94f, 2.4f, steel);
+    f.part(0, .46f, 1.f, .60f, .06f, 2.f, {.30f, .34f, .37f, 1});
+  } else if (type.ends_with("_source")) {
+    f.part(0, 0, .6f, .8f, .8f, 1.2f,
+           type == "power_source" ? gold : Color{.27f, .62f, .70f, 1});
+  } else {
+    // Wall fittings: sconces, alarms and cameras.
+    f.part(0, 0, 1.7f, .28f, .28f, .28f,
+           type == "fire_alarm" ? Color{.82f, .23f, .20f, 1} : gold);
+  }
+}
+
+// Both ends of an edge run slightly past the tile so corners close up.
+void thinWall(RenderScene &s, const ConstructionEdgeView &view, Color wall,
+              Color trim, RenderCategory category) {
+  const auto &edge = view.edge;
+  const bool horizontal = edge.axis == EdgeAxis::Horizontal;
+  const float x = static_cast<float>(edge.x) + (horizontal ? .5f : 0.f),
+              z = static_cast<float>(edge.y) + (horizontal ? 0.f : .5f);
+  const auto part = [&](float along, float length, float thick, float y,
+                        float h, Color color, RenderCategory kind) {
+    box(s, edge.floor, x + (horizontal ? along : 0.f),
+        z + (horizontal ? 0.f : along), y, horizontal ? length : thick,
+        horizontal ? thick : length, h, color, kind);
+  };
+  if (view.kind == EdgeKind::Wall) {
+    part(0, 1.12f, .12f, 1.3f, 2.6f, wall, category);
+    part(0, 1.12f, .16f, .12f, .15f, trim,
+         category == RenderCategory::Wall ? RenderCategory::Object : category);
+  } else if (view.kind == EdgeKind::Door) {
+    part(-.47f, .12f, .18f, 1.f, 2.f, trim, category);
+    part(.47f, .12f, .18f, 1.f, 2.f, trim, category);
+    part(0, 1.06f, .18f, 2.06f, .12f, trim, category);
+    part(0, .82f, .22f, .03f, .06f, gold,
+         category == RenderCategory::Wall ? RenderCategory::Object : category);
+  } else {
+    part(0, 1.12f, .20f, 1.3f, 2.6f, wall, category);
+  }
+}
+
 Color statusColor(RoomStatus st) {
   switch (st) {
   case RoomStatus::VacantReady:
@@ -151,6 +286,18 @@ Color diagnosticGoodness(float value) {
   return {.85f - .55f * v, .28f + .40f * v, .22f + .22f * v, 1};
 }
 } // namespace
+
+const RoomView *roomAtTile(const SimulationView &view, Position tile) noexcept {
+  for (const auto &room : view.rooms) {
+    if (room.floor != tile.floor || tile.x < room.x || tile.y < room.y ||
+        tile.x >= room.x + room.width || tile.y >= room.y + room.height)
+      continue;
+    if (room.prefab || std::find(room.tiles.begin(), room.tiles.end(), tile) !=
+                           room.tiles.end())
+      return &room;
+  }
+  return nullptr;
+}
 
 void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
                      const WorldViewOptions &c,
@@ -255,6 +402,39 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
       const float goodness = 1.0f - std::min(1.0f, static_cast<float>(count) / 4.0f);
       rug = diagnosticGoodness(goodness);
     }
+    if (!r.prefab) {
+      // Exactly the tiles the walls enclose, whatever their shape; the
+      // furniture in it is drawn from what the player really placed.
+      const auto inRoom = [&](int tx, int ty) {
+        return std::find(r.tiles.begin(), r.tiles.end(),
+                         Position{f, tx, ty}) != r.tiles.end();
+      };
+      const Color outline{.97f, .77f, .33f, .75f};
+      const auto border = [&](float bx, float bz, float bw, float bd) {
+        box(s, f, bx, bz, .12f, bw, bd, .12f, outline,
+            RenderCategory::Selection);
+      };
+      for (const auto &tile : r.tiles) {
+        const float tx = static_cast<float>(tile.x),
+                    tz = static_cast<float>(tile.y);
+        box(s, f, tx + .5f, tz + .5f, .07f, 1.f, 1.f, .05f, rug,
+            RenderCategory::Floor);
+        if (r.id != c.selected)
+          continue;
+        if (!inRoom(tile.x, tile.y - 1)) border(tx + .5f, tz + .12f, 1.f, .1f);
+        if (!inRoom(tile.x, tile.y + 1)) border(tx + .5f, tz + .88f, 1.f, .1f);
+        if (!inRoom(tile.x - 1, tile.y)) border(tx + .12f, tz + .5f, .1f, 1.f);
+        if (!inRoom(tile.x + 1, tile.y)) border(tx + .88f, tz + .5f, .1f, 1.f);
+      }
+      if (inRoom(r.door.x, r.door.y))
+        box(s, f, static_cast<float>(r.door.x) + .5f,
+            static_cast<float>(r.door.y) + .5f, .11f, .5f, .5f, .05f,
+            statusColor(r.status));
+      if (r.id == c.selected)
+        s.focusTarget = Vec3{x + w * .5f, static_cast<float>(f) * 3.2f + 1,
+                             z + d * .5f};
+      continue;
+    }
     box(s, f, x + w * .5f, z + d * .5f, .07f, std::max(1.f, w - 2.1f),
         std::max(1.f, d - 2.1f), .05f, rug);
     bed(s, f, x + 2.f, z + 2.5f, assets);
@@ -316,13 +496,25 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
     }
   }
 
+  if (c.construction) {
+    for (const auto &edge : c.construction->edges)
+      thinWall(s, edge, {.87f, .82f, .70f, 1}, wood, RenderCategory::Wall);
+    for (const auto &object : c.construction->objects)
+      furniture(s, object, assets);
+  }
+
   // Characters remain procedural until the skinned-mesh/animation runtime exists.
   for (const auto &p : snapshot.people) {
     if (p.state == PersonState::CheckedOut || p.state == PersonState::OffDuty)
       continue;
     const int f = p.position.floor;
-    const float x = static_cast<float>(p.position.x) + .5f,
-                z = static_cast<float>(p.position.y) + .5f;
+    // People who travel together share a tile; stand them side by side.
+    constexpr std::array<std::array<float, 2>, 4> partySpots{
+        {{0, 0}, {.30f, -.30f}, {-.30f, .30f}, {.30f, .30f}}};
+    const auto &spot =
+        partySpots[static_cast<std::size_t>(std::clamp(p.partyIndex, 0, 3))];
+    const float x = static_cast<float>(p.position.x) + .5f + spot[0],
+                z = static_cast<float>(p.position.y) + .5f + spot[1];
     Color shirt = teal;
     if (p.kind == PersonKind::Guest)
       shirt = (p.id % 2 == 0) ? Color{.75f, .42f, .27f, 1}
@@ -365,7 +557,21 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
           {.42f, .27f, .20f, 1});
   }
 
-  if (c.hoverX >= 0 && c.hoverY >= 0 && c.showPreview) {
+  if (c.ghost && c.showPreview &&
+      (!c.ghost->edges.empty() || !c.ghost->placements.empty())) {
+    const Color tint = c.previewValid ? Color{.40f, .82f, .67f, .45f}
+                                      : Color{.88f, .24f, .19f, .55f};
+    for (const auto &edge : c.ghost->edges)
+      thinWall(s, edge, tint, tint, RenderCategory::Selection);
+    for (const auto &placement : c.ghost->placements)
+      if (const auto *definition =
+              hh::game::detail::constructionDefinition(placement.typeId))
+        for (const auto cell :
+             hh::game::detail::constructionFootprint(placement, *definition))
+          box(s, cell.floor, static_cast<float>(cell.x) + .5f,
+              static_cast<float>(cell.y) + .5f, .30f, .96f, .96f, .45f, tint,
+              RenderCategory::Selection);
+  } else if (c.hoverX >= 0 && c.hoverY >= 0 && c.showPreview) {
     const float size = c.previewSize;
     const float w =
         std::min(size, static_cast<float>(snapshot.width - c.hoverX));

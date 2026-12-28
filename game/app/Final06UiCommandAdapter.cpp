@@ -1,5 +1,7 @@
 #include "Final06UiCommandAdapter.h"
 
+#include "hh/game/GuestRecovery.h"
+
 #include <cstdint>
 #include <limits>
 #include <utility>
@@ -74,6 +76,20 @@ dispatchFinal06UiCommand(hh::game::SimulationEconomyBridge &authority,
     const auto result = authority.setOverbookingPolicy(policy);
     return {result.ok, result.ok ? std::string{} : result.reason,
             result.ok ? "Overbooking allowance applied" : result.reason};
+  }
+
+  if (command.type == UiCommandType::ResolveGuestComplaint) {
+    using hh::game::GuestRecoveryOption;
+    if (command.integerValue < 0 || command.secondaryIntegerValue < 0 ||
+        command.secondaryIntegerValue >
+            static_cast<std::int64_t>(GuestRecoveryOption::RoomUpgrade))
+      return rejected("INVALID_GUEST_RECOVERY",
+                      "Choose one of the listed ways to make it right");
+    const auto result = authority.resolveGuestComplaint(
+        command.entityId, static_cast<std::size_t>(command.integerValue),
+        static_cast<GuestRecoveryOption>(command.secondaryIntegerValue));
+    return {result.ok, result.ok ? std::string{} : "GUEST_RECOVERY_REJECTED",
+            result.message};
   }
 
   if (command.type == UiCommandType::StartMarketingCampaign) {

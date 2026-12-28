@@ -713,6 +713,7 @@ void Client::paint(HDC output) {
              tool = Tool::Inspect;
              buildPreview = {};
              previewValid = false;
+             ghost.reset();
              notice = buildCategoryFilter.empty()
                           ? L"Showing all construction items."
                           : L"Build category changed.";
@@ -730,8 +731,10 @@ void Client::paint(HDC output) {
         buildPreview.requestId != 0
             ? vpx(150)
             : (tool == Tool::Inspect ? vpx(70) : vpx(105));
+    const int rotateReserve = toolRotates(tool) ? vpx(39) : 0;
     const int gridHeight =
-        std::max(buildRowHeight, bottom - buildDetailReserve - y);
+        std::max(buildRowHeight,
+                 bottom - buildDetailReserve - rotateReserve - y);
     const int visibleRows = std::max(1, gridHeight / buildRowHeight);
     const std::size_t visibleToolSlots = static_cast<std::size_t>(
         std::max(1, visibleRows * buildColumns - 1));
@@ -745,6 +748,7 @@ void Client::paint(HDC output) {
       tool = Tool::Inspect;
       buildPreview = {};
       previewValid = false;
+      ghost.reset();
       refreshUi();
       notice = L"Inspection tool selected.";
     }, tool == Tool::Inspect);
@@ -764,6 +768,7 @@ void Client::paint(HDC output) {
                tool = mappedTool;
                buildPreview = {};
                previewValid = false;
+               ghost.reset();
                refreshUi();
                notice = L"Move over the world to validate placement.";
              },
@@ -808,6 +813,13 @@ void Client::paint(HDC output) {
       label(L"Category", wide(selectedBuildItem->category));
       label(L"Base build cost", money(selectedBuildItem->costCents));
     }
+    if (toolRotates(tool))
+      fullButton(wide(rotationText(tool, buildTurns)) + L" · Turn [R]", [this] {
+        const auto result =
+            ui.dispatchUiCommand(UiCommand{UiCommandType::BuildRotate});
+        if (!result.message.empty())
+          notice = wide(result.message);
+      });
 
     if (buildPreview.requestId == 0) {
       paragraph(tool == Tool::Inspect
@@ -898,17 +910,33 @@ void Client::paint(HDC output) {
         }
       }
 
+      // What went wrong and what can be done about it comes first: a long list
+      // of facts must never push either off the panel.
+      for (const auto &diagnostic : selectedEntity->diagnostics) {
+        if (y + vpx(42) >= detailBottom)
+          break;
+        if (diagnostic.code == "ROOM_INCOMPLETE") {
+          paragraph(wide(diagnostic.message), 20, Warning);
+          continue;
+        }
+        paragraph(L"WHY · " + wide(diagnostic.code) + L" · " +
+                      wide(diagnostic.message),
+                  36, Warning);
+      }
+      for (const auto &action : selectedEntity->actions) {
+        if (y + vpx(38) >= detailBottom)
+          break;
+        fullButton(wide(action.label), [this, command = action.command] {
+          const auto result = ui.dispatchUiCommand(command);
+          if (!result.message.empty())
+            notice = wide(result.message);
+          refreshUi();
+        });
+      }
       for (const auto &field : selectedEntity->fields) {
         if (y + vpx(28) >= detailBottom)
           break;
         label(wide(field.label), wide(field.value));
-      }
-      for (const auto &diagnostic : selectedEntity->diagnostics) {
-        if (y + vpx(42) >= detailBottom)
-          break;
-        paragraph(L"WHY · " + wide(diagnostic.code) + L" · " +
-                      wide(diagnostic.message),
-                  36, Warning);
       }
 
 

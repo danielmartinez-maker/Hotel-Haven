@@ -1,4 +1,7 @@
+#include "Final06UiCommandAdapter.h"
 #include "GameUiBridge.h"
+#include "hh/game/Construction.h"
+#include "hh/game/GuestRecovery.h"
 #include "LiveBuildCatalog.h"
 #include <algorithm>
 #include <iostream>
@@ -76,6 +79,96 @@ int main() {
                 !guestField("Traits").empty() &&
                 !guestField("Stay").empty(),
             "guest inspector omitted budget, tolerance, traits, or stay length");
+
+    {
+      // A complaint is shown with only the remedies that would work, and the
+      // buttons really resolve it.
+      auto hotel = hh::game::SimulationEconomyBridge::tutorial(11);
+      require(hotel.loadDefinitions(R"({"baseDemand":100})").ok,
+              "crowded hotel definitions rejected");
+      const hh::frontend::UiEntitySnapshot* unhappy = nullptr;
+      hh::frontend::SimulationSnapshot guests;
+      for (int hour = 0; hour < 5 * 24 && unhappy == nullptr; ++hour) {
+        hotel.step(3600);
+        guests = hh::client::makeGameUiSnapshotSource(hotel, context);
+        for (const auto& entity : guests.entities)
+          if (!entity.actions.empty())
+            unhappy = &entity;
+      }
+      require(unhappy != nullptr, "no guest ever had a complaint to resolve");
+      require(unhappy->kind == hh::frontend::InspectorKind::Guest &&
+                  std::any_of(unhappy->diagnostics.begin(),
+                              unhappy->diagnostics.end(),
+                              [](const auto& item) {
+                                return item.code == "COMPLAINT";
+                              }),
+              "guest remedies are not tied to a visible complaint");
+      for (const auto& action : unhappy->actions)
+        require(hotel.physicalSimulation()
+                    .guestRecoveryUnavailableReason(
+                        action.command.entityId,
+                        static_cast<std::size_t>(action.command.integerValue),
+                        static_cast<hh::game::GuestRecoveryOption>(
+                            action.command.secondaryIntegerValue))
+                    .empty(),
+                "an unavailable remedy was offered");
+      require(std::any_of(guests.alerts.begin(), guests.alerts.end(),
+                          [&](const auto& alert) {
+                            return alert.sourceEntityId == unhappy->id &&
+                                   alert.reasonCode == "GUEST_COMPLAINT";
+                          }),
+              "a complaint raised no alert");
+      const auto command = unhappy->actions.front().command;
+      const auto id = unhappy->id;
+      const auto count = unhappy->actions.size();
+      auto wrong = command;
+      wrong.secondaryIntegerValue = 99;
+      require(!hh::client::dispatchFinal06UiCommand(hotel, wrong).ok,
+              "an unknown remedy was accepted");
+      require(hh::client::dispatchFinal06UiCommand(hotel, command).ok,
+              "an offered remedy was refused");
+      const auto after = hh::client::makeGameUiSnapshotSource(hotel, context);
+      require(after.revision != guests.revision,
+              "resolving a complaint while paused did not refresh the panel");
+      for (const auto& entity : after.entities)
+        if (entity.id == id)
+          require(entity.actions.size() < count &&
+                      std::any_of(entity.fields.begin(), entity.fields.end(),
+                                  [](const auto& item) {
+                                    return item.label == "Made right";
+                                  }),
+                  "a resolved complaint still offers remedies");
+    }
+    {
+      hh::game::Simulation plan(1, 12, 12, 1);
+      hh::game::ConstructionCommand walls;
+      for (int x = 0; x < 12; ++x)
+        for (int y = 0; y < 12; ++y)
+          require(plan.buildTile({0, x, y}, x + y == 0
+                                                ? hh::game::TileKind::Entrance
+                                                : hh::game::TileKind::Floor)
+                      .ok,
+                  "plan floor");
+      for (int i = 0; i < 3; ++i)
+        for (const auto& [tile, side] :
+             {std::pair{hh::game::Position{0, 4 + i, 4},
+                        hh::game::GridSide::North},
+              std::pair{hh::game::Position{0, 4 + i, 6}, hh::game::GridSide::South},
+              std::pair{hh::game::Position{0, 4, 4 + i}, hh::game::GridSide::West},
+              {hh::game::Position{0, 6, 4 + i}, hh::game::GridSide::East}})
+          walls.edges.push_back({hh::game::edgeForSide(tile, side),
+                                 hh::game::EdgeKind::Wall});
+      require(plan.executeConstruction(walls).ok, "plan walls");
+      const auto rooms = hh::client::makeGameUiSnapshotSource(plan, context);
+      const auto shell = std::find_if(
+          rooms.entities.begin(), rooms.entities.end(), [](const auto& entity) {
+            return entity.kind == hh::frontend::InspectorKind::Room;
+          });
+      require(shell != rooms.entities.end() && shell->diagnostics.size() == 7 &&
+                  shell->diagnostics.front().message == "Missing a bed",
+              "an unfinished room does not say what it needs");
+      require(rooms.alerts.empty(), "an unfinished room raised an alarm");
+    }
 
     hh::game::Simulation serviceSimulation =
         hh::game::Simulation::tutorial(20260911);
@@ -226,7 +319,7 @@ int main() {
     require(maintenance != source.overlays.end(),
             "maintenance overlay lost its authoritative room-condition source");
 
-    require(source.buildCatalog.size() == 12,
+    require(source.buildCatalog.size() == 27,
             "live build catalog must expose every currently buildable construction tool");
     const auto guestRoom = std::find_if(
         source.buildCatalog.begin(), source.buildCatalog.end(), [](const auto& item) {

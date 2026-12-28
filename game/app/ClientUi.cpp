@@ -3,77 +3,39 @@
 #include "LiveBuildCatalog.h"
 
 #include <algorithm>
-#include <array>
 
 namespace hh::client {
-namespace {
 
-hh::game::RoomBlueprint roomBlueprintFor(hh::game::Position position,
-                                         std::size_t roomCount) {
-  hh::game::RoomBlueprint room;
-  room.name =
-      "Room " + std::to_string((position.floor + 1) * 100 + roomCount + 1);
-  room.floor = position.floor;
-  room.x = position.x;
-  room.y = position.y;
-  room.width = 6;
-  room.height = 6;
-  room.door = {position.floor, position.x + 2, position.y + 5};
-  room.nightlyRate = 120;
-  return room;
+void Client::previewBuildAt(hh::game::Position position) {
+  const BuildTarget target{tool, position, buildTurns, snapshot.rooms.size()};
+  const auto check = previewBuildTool(simulation, target, construction);
+  ghost = constructionFor(target, construction);
+  previewValid = check.ok;
+  buildPreview = {};
+  buildPreview.requestId = ++previewRequestSerial;
+  buildPreview.itemId = toolName(tool);
+  buildPreview.valid = check.ok;
+  buildPreview.reasonCode = check.ok ? std::string{} : "BUILD_REJECTED";
+  buildPreview.reasonText = check.message;
+  buildPreview.costCents = check.costCents;
+  buildPreview.floor = position.floor;
+  buildPreview.x = position.x;
+  buildPreview.y = position.y;
+  buildPreview.rotationQuarterTurns = buildTurns;
+  notice = !check.ok ? wide(check.message)
+           : toolRotates(tool)
+               ? wide(rotationText(tool, buildTurns)) +
+                     L" · click to build · R turns it"
+               : L"Placement preview · click to build";
+  refreshUi();
 }
 
-hh::game::TileKind tileKindFor(Tool tool) {
-  using hh::game::TileKind;
-  constexpr std::array<TileKind, 13> kinds = {
-      TileKind::Empty,     TileKind::Empty,        TileKind::Floor,
-      TileKind::Wall,      TileKind::Door,         TileKind::Entrance,
-      TileKind::FrontDesk, TileKind::SupplyCloset, TileKind::Stairs,
-      TileKind::Empty,     TileKind::Bathroom,     TileKind::StaffRoom,
-      TileKind::Lobby};
-  const auto index = static_cast<std::size_t>(tool);
-  return index < kinds.size() ? kinds[index] : TileKind::Empty;
-}
-
-} // namespace
-
-std::string toolName(Tool tool) {
-  switch (tool) {
-  case Tool::Inspect: return "Inspect";
-  case Tool::Bedroom: return "Guest room";
-  case Tool::Floor: return "Floor";
-  case Tool::Wall: return "Wall";
-  case Tool::Door: return "Door";
-  case Tool::Entrance: return "Guest entrance";
-  case Tool::Desk: return "Reception desk";
-  case Tool::Closet: return "Supply closet";
-  case Tool::Stairs: return "Stairs";
-  case Tool::Erase: return "Remove tile";
-  case Tool::Bathroom: return "Bathroom";
-  case Tool::StaffRoom: return "Staff room";
-  case Tool::Lobby: return "Lobby";
-  }
-  return "Inspect";
-}
-
-hh::game::CommandResult applyBuildTool(Simulation &simulation,
-                                       Tool tool,
-                                       hh::game::Position position,
-                                       std::size_t roomCount) {
-  if (tool == Tool::Bedroom)
-    return simulation.buildFurnishedRoom(roomBlueprintFor(position, roomCount));
-  return simulation.buildTile(position, tileKindFor(tool));
-}
-
-hh::game::CommandResult previewBuildTool(const Simulation &simulation,
-                                         Tool tool,
-                                         hh::game::Position position,
-                                         std::size_t roomCount) {
-  const auto &physical = simulation.physicalSimulation();
-  if (tool == Tool::Bedroom)
-    return physical.previewBuildFurnishedRoom(
-        roomBlueprintFor(position, roomCount));
-  return physical.previewBuildTile(position, tileKindFor(tool));
+void Client::rotateBuild() {
+  buildTurns = (buildTurns + 1) % 4;
+  if (hoverX >= 0 && hoverY >= 0)
+    previewBuildAt({floor, hoverX, hoverY});
+  else
+    notice = wide(rotationText(tool, buildTurns));
 }
 
 void Client::refreshUi() {
@@ -232,12 +194,16 @@ Client::dispatchUiCommand(const hh::frontend::UiCommand &command) {
     if (authority.type == UiCommandType::BuildCancel) {
       buildPreview = {};
       previewValid = false;
+      ghost.reset();
       tool = Tool::Inspect;
       return UiCommandResult{true, {}, "Build cancelled"};
     }
     if (authority.type == UiCommandType::BuildRotate) {
-      return UiCommandResult{false, "BUILD_ROTATION_UNAVAILABLE",
-                             "The current authoritative construction baseline does not expose rotation for this tool"};
+      if (!toolRotates(tool))
+        return UiCommandResult{false, "BUILD_ROTATION_UNAVAILABLE",
+                               "This item cannot be turned"};
+      rotateBuild();
+      return UiCommandResult{true, {}, rotationText(tool, buildTurns)};
     }
     if (authority.type == UiCommandType::BuildConfirm) {
       if (!buildPreview.valid || authority.integerValue !=
@@ -247,8 +213,11 @@ Client::dispatchUiCommand(const hh::frontend::UiCommand &command) {
       }
       const hh::game::Position position{buildPreview.floor, buildPreview.x,
                                         buildPreview.y};
-      const auto out =
-          applyBuildTool(simulation, tool, position, snapshot.rooms.size());
+      const auto out = applyBuildTool(
+          simulation,
+          {tool, position, buildPreview.rotationQuarterTurns,
+           snapshot.rooms.size()},
+          construction);
       if (out.ok && tool == Tool::Bedroom)
         selected = out.id;
       return UiCommandResult{out.ok, out.ok ? std::string{} : "BUILD_REJECTED",
