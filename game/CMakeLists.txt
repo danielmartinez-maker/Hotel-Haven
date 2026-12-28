@@ -41,6 +41,7 @@ add_library(hh_game
   src/GuestExpectations.cpp
   src/GuestLoyalty.cpp
   src/GuestReviews.cpp
+  src/GuestRecovery.cpp
   src/SimulationPsychology.cpp
 
   # FINAL-03 workforce/organization/optimizer.
@@ -83,7 +84,7 @@ if(HH_GAME_BUILD_TESTS)
   endforeach()
 
   # FINAL-02.
-  foreach(final02_test GuestPsychology GuestGoal GuestReview GuestDeterminism GuestSatisfaction GuestExpectation)
+  foreach(final02_test GuestPsychology GuestGoal GuestReview GuestDeterminism GuestSatisfaction GuestExpectation GuestRecovery GuestStay)
     add_executable(hh_${final02_test}_tests tests/${final02_test}Tests.cpp)
     target_link_libraries(hh_${final02_test}_tests PRIVATE hh_game)
     add_test(NAME ${final02_test} COMMAND hh_${final02_test}_tests)

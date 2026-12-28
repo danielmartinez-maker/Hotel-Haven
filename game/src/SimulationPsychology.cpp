@@ -2,6 +2,7 @@
 #include "hh/game/GuestGoals.h"
 #include "hh/game/GuestPsychology.h"
 #include "hh/game/GuestPsychologyArchive.h"
+#include "hh/game/GuestStay.h"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -20,7 +21,8 @@ const PersonView *findActiveGuest(const SimulationView &view,
                                   EntityId guestId) noexcept {
   const auto found = std::find_if(
       view.people.begin(), view.people.end(), [&](const PersonView &person) {
-        return person.kind == PersonKind::Guest && person.reservationId == guestId;
+        return person.kind == PersonKind::Guest && person.reservationId == guestId &&
+               person.partyIndex == 0;
       });
   return found == view.people.end() ? nullptr : &*found;
 }
@@ -60,21 +62,81 @@ void projectLiveNeeds(GuestPsychologySnapshot &snapshot,
       static_cast<int>(std::clamp(std::lround(person->rest), 0L, 100L));
 }
 
-bool hasLongCheckInMemory(const GuestPsychologySnapshot &snapshot) noexcept {
-  return std::any_of(snapshot.memories.begin(), snapshot.memories.end(),
-                     [](const GuestMemory &memory) {
-                       return memory.type ==
-                              ExperienceEventType::LongCheckInQueue;
-                     });
-}
 } // namespace
 
-GuestPsychologySnapshot Simulation::guestPsychology(EntityId guestId) const {
-  const auto current = view();
-  const auto *reservation = findReservation(current, guestId);
-  if (!reservation)
-    throw std::invalid_argument("guest psychology state not found");
+GuestStayStage guestStayStage(const ReservationView &reservation,
+                              const PersonView *leader) noexcept {
+  if (reservation.walkedRelocated)
+    return GuestStayStage::Relocated;
+  if (reservation.completed)
+    return leader && leader->state != PersonState::CheckedOut
+               ? GuestStayStage::Leaving
+               : GuestStayStage::Completed;
+  if (!leader)
+    return GuestStayStage::Booked;
+  const bool walking = leader->state == PersonState::Traveling;
+  if (reservation.checkoutStarted)
+    return walking ? GuestStayStage::GoingToCheckOut
+                   : GuestStayStage::WaitingToCheckOut;
+  if (!reservation.checkedIn)
+    return walking ? GuestStayStage::Arriving
+                   : GuestStayStage::WaitingToCheckIn;
+  if (walking)
+    return GuestStayStage::GoingToRoom;
+  return leader->state == PersonState::Sleeping ? GuestStayStage::Asleep
+                                                : GuestStayStage::InRoom;
+}
 
+const char *guestStayStageName(GuestStayStage stage) noexcept {
+  switch (stage) {
+  case GuestStayStage::Booked: return "Booked";
+  case GuestStayStage::Arriving: return "Arriving";
+  case GuestStayStage::WaitingToCheckIn: return "Waiting to check in";
+  case GuestStayStage::GoingToRoom: return "Going to room";
+  case GuestStayStage::InRoom: return "In room";
+  case GuestStayStage::Asleep: return "Asleep";
+  case GuestStayStage::GoingToCheckOut: return "Going to check out";
+  case GuestStayStage::WaitingToCheckOut: return "Waiting to check out";
+  case GuestStayStage::Leaving: return "Leaving";
+  case GuestStayStage::Completed: return "Stay complete";
+  case GuestStayStage::Relocated: return "Left without checking in";
+  }
+  return "Unknown";
+}
+
+namespace detail {
+int partySizeFor(GuestArchetype archetype, std::uint64_t randomValue,
+                 int roomCapacity) noexcept {
+  int size = 1;
+  switch (archetype) {
+  case GuestArchetype::CoupleLeisure:
+    size = 2;
+    break;
+  case GuestArchetype::FamilyLeisure:
+    size = 3 + static_cast<int>(randomValue % 2);
+    break;
+  case GuestArchetype::GroupTourTraveler:
+  case GuestArchetype::SportsTeamTraveler:
+    size = 2 + static_cast<int>(randomValue % 3);
+    break;
+  default:
+    break;
+  }
+  return std::clamp(size, 1, std::clamp(roomCapacity, 1, 4));
+}
+
+bool remembers(const GuestPsychologySnapshot &psychology,
+               ExperienceEventType type) noexcept {
+  return std::any_of(
+      psychology.memories.begin(), psychology.memories.end(),
+      [&](const GuestMemory &memory) { return memory.type == type; });
+}
+
+GuestPsychologySnapshot
+liveGuestPsychology(const ReservationView &source, const PersonView *person,
+                    std::int64_t elapsedSeconds) {
+  const auto *reservation = &source;
+  const EntityId guestId = source.id;
   GuestPsychology service(0);
   const bool archived = !reservation->psychologyArchive.empty();
   if (archived) {
@@ -86,8 +148,6 @@ GuestPsychologySnapshot Simulation::guestPsychology(EntityId guestId) const {
   } else {
     service.initializeGuest(guestId, reservation->profile);
   }
-  const auto *person = findActiveGuest(current, guestId);
-
   auto currentPsychology = *service.snapshot(guestId);
   const int waitSeconds = person ? person->queueWaitSeconds
                                  : reservation->checkInWaitSeconds;
@@ -95,10 +155,10 @@ GuestPsychologySnapshot Simulation::guestPsychology(EntityId guestId) const {
                             ? person->queueToleranceSeconds
                             : detail::queueToleranceFor(reservation->profile);
   if (waitSeconds > tolerance + 10 * 60 &&
-      !hasLongCheckInMemory(currentPsychology)) {
+      !remembers(currentPsychology, ExperienceEventType::LongCheckInQueue)) {
     ExperienceEvent event;
     event.type = ExperienceEventType::LongCheckInQueue;
-    event.timestampSeconds = current.elapsedSeconds;
+    event.timestampSeconds = elapsedSeconds;
     event.locationId = reservation->roomId;
     event.category = ExperienceCategory::ArrivalDeparture;
     event.observedValue = waitSeconds;
@@ -123,6 +183,17 @@ GuestPsychologySnapshot Simulation::guestPsychology(EntityId guestId) const {
         std::min(currentPsychology.satisfaction.arrivalDeparture, 20);
   }
   return currentPsychology;
+}
+} // namespace detail
+
+GuestPsychologySnapshot Simulation::guestPsychology(EntityId guestId) const {
+  const auto current = view();
+  const auto *reservation = findReservation(current, guestId);
+  if (!reservation)
+    throw std::invalid_argument("guest psychology state not found");
+  return detail::liveGuestPsychology(*reservation,
+                                     findActiveGuest(current, guestId),
+                                     current.elapsedSeconds);
 }
 
 GoalSelection

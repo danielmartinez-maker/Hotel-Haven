@@ -42,6 +42,9 @@ public:
   CommandResult requestRepair(EntityId roomId);
   CommandResult closeRoom(EntityId roomId, bool closed);
   CommandResult removeRoom(EntityId roomId);
+  CommandResult resolveGuestComplaint(EntityId guestId,
+                                      std::size_t complaintIndex,
+                                      GuestRecoveryOption option);
   CommandResult orderSupplies(const SupplyOrder &order);
   CommandResult loadDefinitions(std::string_view jsonText);
 

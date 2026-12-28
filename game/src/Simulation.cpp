@@ -5,7 +5,9 @@
 #include "hh/game/GuestGoals.h"
 #include "hh/game/GuestPsychology.h"
 #include "hh/game/GuestPsychologyArchive.h"
+#include "hh/game/GuestRecovery.h"
 #include "hh/game/GuestReviews.h"
+#include "hh/game/GuestStay.h"
 #include "hh/assets/Json.h"
 #include <algorithm>
 #include <array>
@@ -106,6 +108,8 @@ struct Person : PersonView {
 struct Reservation : ReservationView {
   double checkoutCleanliness{100};
   bool arrived{};
+  // Night (by the day it began) of the last recorded noise disturbance.
+  int lastNoiseNight{-1};
 };
 struct Task : TaskView {
   double total{};
@@ -113,6 +117,7 @@ struct Task : TaskView {
   double trainingSkillGain{};
 };
 struct PendingOrder : SupplyOrderView {};
+constexpr std::int64_t freeDrinkCostCents = 500;
 constexpr double normalReviewReputationWeight = .15;
 constexpr double criticReviewReputationWeight =
     normalReviewReputationWeight * 5.0;
@@ -1214,6 +1219,10 @@ struct Simulation::Impl {
       z.id = nextId++;
       z.profile = prospectiveProfile;
       z.guestName = "Guest " + std::to_string(z.id);
+      z.partySize = detail::partySizeFor(
+          z.profile.archetype,
+          mixedSeed(seed, bookingOrdinal, 0, 0, 0x5041525459ULL),
+          roomCapacity(*r));
       z.roomId = r->id;
       z.arrivalDay = arrivalDay;
       const std::uint64_t stayRandom =
@@ -1237,9 +1246,13 @@ struct Simulation::Impl {
         if (!r || r->status == RoomStatus::OutOfOrder)
           continue;
         z.arrived = true;
+        for (int member = 0; member < z.partySize; ++member) {
         Person p;
         p.id = nextId++;
-        p.name = z.guestName;
+        p.partyIndex = member;
+        p.name = member == 0 ? z.guestName
+                             : z.guestName + " (" + std::to_string(member + 1) +
+                                   " of " + std::to_string(z.partySize) + ")";
         p.kind = PersonKind::Guest;
         p.position = entrance();
         p.destination = frontDesk();
@@ -1255,6 +1268,317 @@ struct Simulation::Impl {
         p.reservationId = z.id;
         people.push_back(p);
         personIndex[p.id] = people.size() - 1;
+        }
+      }
+  }
+  // A room somebody has slept in goes back to housekeeping, or to engineering
+  // when it is no longer fit to sell.
+  void releaseUsedRoom(Room &room) {
+    room.cleanliness = 25;
+    room.reservationId = 0;
+    if (room.condition < 35) {
+      if (!createRoomTask(TaskKind::Repair, room.id, room.door, repairWork))
+        throw std::logic_error(
+            "failed to mirror checkout repair into FINAL-04");
+      room.status = RoomStatus::OutOfOrder;
+    } else {
+      if (!createRoomTask(TaskKind::Turnover, room.id, room.door, turnoverWork))
+        throw std::logic_error(
+            "failed to mirror checkout turnover into FINAL-04");
+      room.status = RoomStatus::VacantDirty;
+    }
+  }
+  static int roomCapacity(const Room &room) noexcept { return room.beds * 2; }
+  Person *partyLeader(EntityId reservationId) {
+    for (auto &person : people)
+      if (person.kind == PersonKind::Guest && person.partyIndex == 0 &&
+          person.reservation == reservationId)
+        return &person;
+    return nullptr;
+  }
+  const Person *partyLeader(EntityId reservationId) const {
+    return const_cast<Impl *>(this)->partyLeader(reservationId);
+  }
+  void sendParty(EntityId reservationId, Position destination,
+                 std::string_view goal) {
+    for (auto &person : people)
+      if (person.kind == PersonKind::Guest &&
+          person.reservation == reservationId) {
+        person.destination = destination;
+        person.state = PersonState::Traveling;
+        person.goal = goal;
+      }
+  }
+  [[nodiscard]] GuestPsychologySnapshot
+  psychologyOf(const Reservation &reservation) const {
+    return detail::liveGuestPsychology(reservation,
+                                       partyLeader(reservation.id), elapsed);
+  }
+  // Stores a changed state of mind and moves the stay's running satisfaction by
+  // the same amount, so reviews and reputation follow what actually happened.
+  void storePsychology(Reservation &reservation, int overallBefore,
+                       const GuestPsychologySnapshot &after) {
+    reservation.psychologyArchive = detail::serializeGuestPsychology(after);
+    const double change = after.satisfaction.overall - overallBefore;
+    reservation.satisfaction =
+        std::clamp(reservation.satisfaction + change, 0.0, 100.0);
+    for (auto &person : people)
+      if (person.kind == PersonKind::Guest &&
+          person.reservation == reservation.id)
+        person.satisfaction = reservation.satisfaction;
+  }
+  void recordStayEvent(Reservation &reservation, ExperienceEvent event) {
+    event.timestampSeconds = elapsed;
+    event.locationId = reservation.roomId;
+    const auto before = psychologyOf(reservation);
+    GuestPsychology service(seed);
+    service.restoreGuest(before);
+    service.recordExperience(reservation.id, event);
+    storePsychology(reservation, before.satisfaction.overall,
+                    *service.snapshot(reservation.id));
+  }
+  void rememberLongQueue(Reservation &reservation, const Person &leader,
+                         int toleranceSeconds) {
+    ExperienceEvent queue;
+    queue.type = ExperienceEventType::LongCheckInQueue;
+    queue.category = ExperienceCategory::ArrivalDeparture;
+    queue.observedValue = leader.queueWaitSeconds;
+    queue.expectedValue = toleranceSeconds;
+    queue.rawImpact = -50;
+    queue.complaintEligible = true;
+    recordStayEvent(reservation, queue);
+  }
+  void recordCheckInExperience(Reservation &reservation, const Person &leader,
+                               const Room &room) {
+    const double waitMinutes = leader.queueWaitSeconds / 60.0;
+    const double toleranceMinutes = leader.queueToleranceSeconds / 60.0;
+    ExperienceEvent arrival;
+    arrival.category = ExperienceCategory::ArrivalDeparture;
+    arrival.observedValue = leader.queueWaitSeconds;
+    if (waitMinutes <= 5.0) {
+      arrival.type = ExperienceEventType::FastCheckIn;
+      arrival.expectedValue = 300;
+      arrival.rawImpact = static_cast<int>(
+          std::clamp(std::lround((5.0 - waitMinutes) * 2.0), 1L, 10L));
+      recordStayEvent(reservation, arrival);
+    } else if (waitMinutes > toleranceMinutes &&
+               !detail::remembers(psychologyOf(reservation),
+                                  ExperienceEventType::LongCheckInQueue)) {
+      arrival.type = ExperienceEventType::LongCheckInQueue;
+      arrival.expectedValue = leader.queueToleranceSeconds;
+      arrival.rawImpact = -static_cast<int>(std::clamp(
+          std::lround((waitMinutes - toleranceMinutes) * 2.0), 1L, 45L));
+      arrival.complaintEligible = true;
+      recordStayEvent(reservation, arrival);
+    }
+
+    const int cleanliness = static_cast<int>(std::lround(room.cleanliness));
+    if (cleanliness >= 85 || cleanliness < 60) {
+      ExperienceEvent clean;
+      clean.category = ExperienceCategory::Cleanliness;
+      clean.observedValue = cleanliness;
+      clean.expectedValue = 70;
+      clean.type = cleanliness >= 85
+                       ? ExperienceEventType::ExcellentRoomCleanliness
+                       : ExperienceEventType::DirtyBathroom;
+      clean.rawImpact =
+          cleanliness >= 85
+              ? std::clamp((cleanliness - 70) * 2 / 5, 1, 12)
+              : -std::clamp(70 - cleanliness, 10, 50);
+      clean.complaintEligible = cleanliness < 60;
+      recordStayEvent(reservation, clean);
+    }
+    const int condition = static_cast<int>(std::lround(room.condition));
+    if (condition < 50) {
+      ExperienceEvent worn;
+      worn.type = ExperienceEventType::BrokenAC;
+      worn.category = ExperienceCategory::Room;
+      worn.observedValue = condition;
+      worn.expectedValue = 70;
+      worn.rawImpact = -std::clamp(70 - condition, 10, 50);
+      worn.memoryHalfLifeHours = 72;
+      worn.complaintEligible = true;
+      recordStayEvent(reservation, worn);
+    }
+  }
+  // How loud current building and repair work is at a room, 0 when out of
+  // earshot. Work carries eight tiles on its own floor.
+  [[nodiscard]] int workNoiseAt(const Room &room) const {
+    int loudest = 0;
+    for (const auto &task : tasks)
+      if (task.status == TaskStatus::Working &&
+          (task.kind == TaskKind::Build || task.kind == TaskKind::Repair) &&
+          task.target.floor == room.door.floor) {
+        const int distance = manhattan(task.target, room.door);
+        if (distance <= 8)
+          loudest = std::max(loudest, 45 - distance * 5);
+      }
+    return loudest;
+  }
+  void disturbSleepers(int day, int hour) {
+    const int night = hour >= 22 ? day : day - 1;
+    for (auto &reservation : reservations) {
+      if (!reservation.checkedIn || reservation.checkoutStarted ||
+          reservation.lastNoiseNight == night)
+        continue;
+      const auto *room = getRoom(reservation.roomId);
+      const auto *leader = partyLeader(reservation.id);
+      if (!room || !leader || leader->state != PersonState::Sleeping)
+        continue;
+      const int loudness = workNoiseAt(*room);
+      if (loudness == 0)
+        continue;
+      const auto traits = reservation.profile.traitFlags;
+      double sensitivity = 0.5 + reservation.profile.noiseSensitivity;
+      if (traits & guestTraitFlag(GuestTrait::LightSleeper))
+        sensitivity *= 1.5;
+      if (traits & guestTraitFlag(GuestTrait::HeavySleeper))
+        sensitivity *= 0.5;
+      ExperienceEvent noise;
+      noise.type = ExperienceEventType::NoiseDisturbance;
+      noise.category = ExperienceCategory::Quiet;
+      noise.observedValue = loudness;
+      noise.rawImpact = -std::clamp(
+          static_cast<int>(std::lround(loudness * sensitivity)), 5, 50);
+      noise.complaintEligible = true;
+      reservation.lastNoiseNight = night;
+      recordStayEvent(reservation, noise);
+      for (auto &person : people)
+        if (person.kind == PersonKind::Guest &&
+            person.reservation == reservation.id)
+          person.rest = std::max(0.0, person.rest - 10.0);
+    }
+  }
+  [[nodiscard]] bool causeFixed(const Reservation &reservation,
+                                const Complaint &complaint) const {
+    const auto found = roomIndex.find(reservation.roomId);
+    const Room *room =
+        found == roomIndex.end() ? nullptr : &rooms[found->second];
+    switch (complaint.sourceEvent) {
+    case ExperienceEventType::LongCheckInQueue:
+    case ExperienceEventType::RoomNotReady:
+      return reservation.checkedIn;
+    case ExperienceEventType::DirtyBathroom:
+      return room && (room->id != complaint.locationId ||
+                      room->cleanliness >= 70);
+    case ExperienceEventType::BrokenAC:
+      return room &&
+             (room->id != complaint.locationId || room->condition >= 60);
+    case ExperienceEventType::NoiseDisturbance:
+      return room && workNoiseAt(*room) == 0;
+    default:
+      return true;
+    }
+  }
+  [[nodiscard]] bool barOpen() const {
+    const int minuteOfDay = static_cast<int>((elapsed / 60) % 1440);
+    for (const auto &venue : food.snapshot(false).venues)
+      if (venue.channel == FoodOrderChannel::Bar && venue.enabled &&
+          (venue.openMinuteOfDay == venue.closeMinuteOfDay ||
+           (venue.openMinuteOfDay < venue.closeMinuteOfDay
+                ? minuteOfDay >= venue.openMinuteOfDay &&
+                      minuteOfDay < venue.closeMinuteOfDay
+                : minuteOfDay >= venue.openMinuteOfDay ||
+                      minuteOfDay < venue.closeMinuteOfDay)))
+        return true;
+    return false;
+  }
+  // The next step up: the cheapest ready room that costs more than this one.
+  [[nodiscard]] const Room *upgradeFor(const Reservation &reservation) const {
+    if (!reservation.checkedIn || reservation.checkoutStarted)
+      return nullptr;
+    const auto current = roomIndex.find(reservation.roomId);
+    if (current == roomIndex.end())
+      return nullptr;
+    const auto currentRate = rooms[current->second].nightlyRateCents;
+    const Room *best = nullptr;
+    for (const auto &room : rooms)
+      if (room.status == RoomStatus::VacantReady && !room.closed &&
+          room.reachable && room.reservationId == 0 &&
+          room.nightlyRateCents > currentRate &&
+          roomCapacity(room) >= reservation.partySize &&
+          (!best || room.nightlyRateCents < best->nightlyRateCents ||
+           (room.nightlyRateCents == best->nightlyRateCents &&
+            room.id < best->id)))
+        best = &room;
+    return best;
+  }
+  [[nodiscard]] std::int64_t
+  recoveryCostCents(const Reservation &reservation,
+                    GuestRecoveryOption option) const {
+    const std::int64_t stayCents =
+        reservation.nightlyRateCents *
+        (reservation.departureDay - reservation.arrivalDay);
+    std::int64_t cost = 0;
+    if (option == GuestRecoveryOption::FreeDrink)
+      cost = freeDrinkCostCents;
+    else if (option == GuestRecoveryOption::PartialRoomRefund)
+      cost = reservation.nightlyRateCents / 2;
+    else if (option == GuestRecoveryOption::FullNightRefund)
+      cost = reservation.nightlyRateCents;
+    return std::clamp<std::int64_t>(stayCents - reservation.compensationCents,
+                                    0, cost);
+  }
+  struct RecoveryPlan {
+    const Reservation *reservation{};
+    GuestPsychologySnapshot psychology;
+    GuestRecoveryOutcome outcome;
+    std::int64_t costCents{};
+  };
+  [[nodiscard]] RecoveryPlan planRecovery(EntityId guestId,
+                                          std::size_t complaintIndex,
+                                          GuestRecoveryOption option) const {
+    RecoveryPlan plan;
+    const auto found = reservationIndex.find(guestId);
+    if (found == reservationIndex.end() ||
+        !reservations[found->second].arrived ||
+        reservations[found->second].completed) {
+      plan.outcome.unavailableReason = "This guest is not in the hotel";
+      return plan;
+    }
+    const auto &reservation = reservations[found->second];
+    plan.reservation = &reservation;
+    plan.psychology = psychologyOf(reservation);
+    if (complaintIndex >= plan.psychology.complaints.size()) {
+      plan.outcome.unavailableReason = "Complaint not found";
+      return plan;
+    }
+    const auto &complaint = plan.psychology.complaints[complaintIndex];
+    GuestRecoveryContext context;
+    for (const auto &person : people)
+      if (person.kind == PersonKind::Receptionist && person.onShift &&
+          !person.absent)
+        context.staffHospitality =
+            std::max(context.staffHospitality,
+                     std::clamp(person.skill / 100.0, 0.0, 1.0));
+    const auto traits = reservation.profile.traitFlags;
+    if (traits & guestTraitFlag(GuestTrait::Forgiving))
+      context.guestForgiveness = 1.0;
+    else if (traits & guestTraitFlag(GuestTrait::ComplaintProne))
+      context.guestForgiveness = 0.6;
+    context.responseMinutes =
+        std::max<std::int64_t>(0, elapsed - complaint.timestampSeconds) / 60.0;
+    context.causeFixed = causeFixed(reservation, complaint);
+    context.barOpen = barOpen();
+    context.upgradeAvailable = upgradeFor(reservation) != nullptr;
+    plan.outcome = calculateGuestRecovery(complaint, option, context);
+    plan.costCents = recoveryCostCents(reservation, option);
+    if (plan.outcome && plan.costCents == 0 &&
+        option != GuestRecoveryOption::ApologyOnly &&
+        option != GuestRecoveryOption::RoomUpgrade)
+      plan.outcome = {0, "This stay is already fully refunded"};
+    return plan;
+  }
+  void finalizeReview(const Reservation &reservation) {
+    // The review being written is almost always the newest one.
+    for (auto it = reviews.rbegin(); it != reviews.rend(); ++it)
+      if (auto &review = *it; review.reservationId == reservation.id) {
+        const auto draft = buildGuestReview(
+            psychologyOf(reservation), seed,
+            static_cast<std::int64_t>(review.day) * 86400 + 12 * 3600);
+        review.score = draft.score;
+        review.text = draft.text;
+        return;
       }
   }
   void beginDepartures(int day) {
@@ -1266,28 +1590,9 @@ struct Simulation::Impl {
         auto *r = getRoom(z.roomId);
         z.checkoutStarted = true;
         z.checkoutCleanliness = r ? r->cleanliness : 80;
-        if (r) {
-          r->cleanliness = 25;
-          r->reservationId = 0;
-          if (r->condition < 35) {
-            if (!createRoomTask(TaskKind::Repair, r->id, r->door, repairWork))
-              throw std::logic_error(
-                  "failed to mirror checkout repair into FINAL-04");
-            r->status = RoomStatus::OutOfOrder;
-          } else {
-            if (!createRoomTask(TaskKind::Turnover, r->id, r->door,
-                                turnoverWork))
-              throw std::logic_error(
-                  "failed to mirror checkout turnover into FINAL-04");
-            r->status = RoomStatus::VacantDirty;
-          }
-        }
-        for (auto &p : people)
-          if (p.reservation == z.id) {
-            p.destination = frontDesk();
-            p.state = PersonState::Traveling;
-            p.goal = "Reach front desk for checkout";
-          }
+        if (r)
+          releaseUsedRoom(*r);
+        sendParty(z.id, frontDesk(), "Reach front desk for checkout");
       }
   }
   void walkRelocateGuest(Person &guest) {
@@ -1301,10 +1606,14 @@ struct Simulation::Impl {
     reservation->satisfaction = guest.satisfaction;
 
     GuestPsychology psychology(seed);
-    if (!reservation->psychologyArchive.empty())
-      psychology.restoreGuest(
-          detail::deserializeGuestPsychology(reservation->psychologyArchive));
-    else
+    bool queueRemembered = false;
+    if (!reservation->psychologyArchive.empty()) {
+      const auto stored =
+          detail::deserializeGuestPsychology(reservation->psychologyArchive);
+      queueRemembered = detail::remembers(
+          stored, ExperienceEventType::LongCheckInQueue);
+      psychology.restoreGuest(stored);
+    } else
       psychology.initializeGuest(reservation->id, reservation->profile);
     ExperienceEvent abandonment;
     abandonment.type = ExperienceEventType::LongCheckInQueue;
@@ -1318,7 +1627,8 @@ struct Simulation::Impl {
     abandonment.memorySalience = 10000;
     abandonment.memoryHalfLifeHours = 24;
     abandonment.complaintEligible = true;
-    psychology.recordExperience(reservation->id, abandonment);
+    if (!queueRemembered)
+      psychology.recordExperience(reservation->id, abandonment);
     reservation->psychologyArchive =
         detail::serializeGuestPsychology(*psychology.snapshot(reservation->id));
 
@@ -1350,9 +1660,13 @@ struct Simulation::Impl {
       task.status = TaskStatus::Completed;
     }
 
-    guest.task = 0;
-    guest.state = PersonState::CheckedOut;
-    guest.goal = "Walked / relocated";
+    for (auto &member : people)
+      if (member.kind == PersonKind::Guest &&
+          member.reservation == reservation->id) {
+        member.task = 0;
+        member.state = PersonState::CheckedOut;
+        member.goal = "Walked / relocated";
+      }
   }
 
   void completeCheckout(Person &guest) {
@@ -1370,19 +1684,15 @@ struct Simulation::Impl {
                                         80 - ((r && !r->reachable) ? 20 : 0),
                                     0.0, 100.0));
     reviews.push_back({z->id, simulationDay(elapsed),
-                       static_cast<double>(score),
-                       score >= 80   ? "A comfortable, well-run stay."
-                       : score >= 60 ? "Fine, though service could improve."
-                                     : "Service delays hurt the stay."});
+                       static_cast<double>(score), {}});
+    finalizeReview(*z);
     const double reputationWeight =
         z->profile.archetype == GuestArchetype::CriticReviewer
             ? criticReviewReputationWeight
             : normalReviewReputationWeight;
     economy.reputation =
         economy.reputation * (1.0 - reputationWeight) + score * reputationWeight;
-    guest.destination = entrance();
-    guest.state = PersonState::Traveling;
-    guest.goal = "Leave hotel";
+    sendParty(z->id, entrance(), "Leave hotel");
   }
   bool shiftActive(const Person &p, int hour) const {
     if (p.shiftStartHour == p.shiftEndHour)
@@ -1706,9 +2016,8 @@ struct Simulation::Impl {
           for (auto &reservation : reservations)
             if (reservation.id == guest->reservation) {
               if (auto *room = getRoom(reservation.roomId)) {
-                guest->destination = room->door;
-                guest->state = PersonState::Traveling;
-                guest->goal = "Reach assigned room";
+                recordCheckInExperience(reservation, *guest, *room);
+                sendParty(reservation.id, room->door, "Reach assigned room");
                 reservation.checkedIn = true;
                 room->status = RoomStatus::Occupied;
               }
@@ -1842,12 +2151,14 @@ struct Simulation::Impl {
             if (p.goal == "Reach front desk") {
               p.state = PersonState::Waiting;
               p.goal = "Wait for check-in";
-              createTask(TaskKind::CheckIn, p.id, frontDesk(), checkInWork);
+              if (p.partyIndex == 0)
+                createTask(TaskKind::CheckIn, p.id, frontDesk(), checkInWork);
             } else if (p.goal == "Reach front desk for checkout") {
               p.state = PersonState::Waiting;
               p.goal = "Wait for checkout";
-              createTask(TaskKind::CheckOut, p.id, frontDesk(),
-                         checkInWork * 0.6);
+              if (p.partyIndex == 0)
+                createTask(TaskKind::CheckOut, p.id, frontDesk(),
+                           checkInWork * 0.6);
             } else if (p.goal == "Leave hotel") {
               p.state = PersonState::CheckedOut;
               p.goal = "Departed";
@@ -1870,12 +2181,25 @@ struct Simulation::Impl {
                   return person.kind == PersonKind::Receptionist &&
                          person.onShift && !person.absent;
                 });
-            if (p.goal == "Wait for check-in" && !receptionCovered &&
-                p.queueWaitSeconds > tolerance + 10 * 60)
-              walkRelocateGuest(p);
+            if (p.partyIndex == 0 && p.goal == "Wait for check-in" &&
+                p.queueWaitSeconds > tolerance + 10 * 60) {
+              if (!receptionCovered) {
+                walkRelocateGuest(p);
+              } else if (p.queueWaitSeconds == tolerance + 10 * 60 + 1) {
+                auto *waiting = getReservation(p.reservation);
+                if (waiting &&
+                    !detail::remembers(psychologyOf(*waiting),
+                                       ExperienceEventType::LongCheckInQueue))
+                  rememberLongQueue(*waiting, p, tolerance);
+              }
+            }
           }
         }
         if (auto *z = getReservation(p.reservation)) {
+          if (p.partyIndex != 0) {
+            p.satisfaction = z->satisfaction;
+            continue;
+          }
           z->satisfaction = p.satisfaction;
           if (!z->checkedIn) {
             z->checkInTravelSeconds = p.travelSeconds;
@@ -2074,6 +2398,8 @@ struct Simulation::Impl {
     refreshBuildJobs();
     staffAndTasks();
     guests();
+    if (elapsed % 300 == 0 && (hour >= 22 || hour < 7))
+      disturbSleepers(day, hour);
     for (auto &elevator : buildingSystems.elevators)
       detail::tickElevator(elevator);
     compactTransientState();
@@ -3151,10 +3477,48 @@ Simulation::recordGuestExperience(EntityId guestId,
     service.recordExperience(guestId, event);
     reservation->psychologyArchive =
         detail::serializeGuestPsychology(*service.snapshot(guestId));
+    impl_->finalizeReview(*reservation);
   } catch (const std::exception &error) {
     return {false, error.what(), guestId};
   }
   return {true, "Guest experience recorded", guestId};
+}
+
+CommandResult
+Simulation::resolveGuestComplaint(EntityId guestId, std::size_t complaintIndex,
+                                  GuestRecoveryOption option) {
+  const auto plan = impl_->planRecovery(guestId, complaintIndex, option);
+  if (!plan.outcome)
+    return {false, plan.outcome.unavailableReason, guestId};
+  auto &reservation = *impl_->getReservation(guestId);
+
+  std::string message = "Complaint resolved";
+  if (option == GuestRecoveryOption::RoomUpgrade) {
+    auto &better = *impl_->getRoom(impl_->upgradeFor(reservation)->id);
+    better.status = RoomStatus::Occupied;
+    better.reservationId = reservation.id;
+    impl_->releaseUsedRoom(*impl_->getRoom(reservation.roomId));
+    reservation.roomId = better.id;
+    impl_->sendParty(reservation.id, better.door, "Reach assigned room");
+    message += " with a move to " + better.name;
+  }
+
+  GuestPsychology service(impl_->seed);
+  service.restoreGuest(plan.psychology);
+  service.resolveComplaint(guestId, complaintIndex, plan.outcome.reduction);
+  impl_->storePsychology(reservation, plan.psychology.satisfaction.overall,
+                         *service.snapshot(guestId));
+  reservation.compensationCents += plan.costCents;
+  impl_->economy.guestCompensationCents += plan.costCents;
+  impl_->economy.cashCents -= plan.costCents;
+  return {true, message, guestId};
+}
+
+std::string Simulation::guestRecoveryUnavailableReason(
+    EntityId guestId, std::size_t complaintIndex,
+    GuestRecoveryOption option) const {
+  return impl_->planRecovery(guestId, complaintIndex, option)
+      .outcome.unavailableReason;
 }
 
 void Simulation::step(double seconds) {
@@ -3184,24 +3548,6 @@ void Simulation::step(double seconds) {
     const auto revenueDelta = revenueAfter - revenueBefore;
     impl_->economy.revenueCents += revenueDelta;
     impl_->economy.cashCents += revenueDelta;
-  }
-
-  for (auto &review : impl_->reviews) {
-    const auto reservation = std::find_if(
-        impl_->completedReservationHistory.begin(),
-        impl_->completedReservationHistory.end(),
-        [&](const Reservation &candidate) {
-          return candidate.id == review.reservationId;
-        });
-    if (reservation == impl_->completedReservationHistory.end())
-      continue;
-    const auto psychology = guestPsychology(reservation->id);
-    const auto stableReviewTime =
-        static_cast<std::int64_t>(review.day) * 86400 + 12 * 3600;
-    const auto draft =
-        buildGuestReview(psychology, impl_->seed, stableReviewTime);
-    review.score = draft.score;
-    review.text = draft.text;
   }
 }
 
@@ -3346,7 +3692,7 @@ SimulationView Simulation::view(bool includeCompletedReservationHistory) const {
 
 std::string Simulation::save() const {
   std::ostringstream o;
-  o << std::setprecision(17) << "HHGS 13 " << impl_->seed << ' ' << impl_->width
+  o << std::setprecision(17) << "HHGS 14 " << impl_->seed << ' ' << impl_->width
     << ' ' << impl_->height << ' ' << impl_->floors << ' ' << impl_->elapsed
     << ' ' << impl_->remainderMillis << ' ' << impl_->nextId << ' '
     << impl_->baseDemand << ' ' << impl_->utilityPerRoomDayCents << ' '
@@ -3605,8 +3951,48 @@ std::string Simulation::save() const {
   o.write(checkInStateData.data(),
           static_cast<std::streamsize>(checkInStateData.size()));
   o << '\n';
+
+  std::ostringstream stays;
+  stays << impl_->economy.guestCompensationCents << ' ' << psychologyCount
+        << '\n';
+  const auto writeStay = [&](const Reservation &reservation) {
+    stays << reservation.id << ' ' << reservation.partySize << ' '
+          << reservation.compensationCents << ' '
+          << reservation.lastNoiseNight << '\n';
+  };
+  for (const auto &reservation : impl_->reservations)
+    writeStay(reservation);
+  for (const auto &reservation : impl_->completedReservationHistory)
+    writeStay(reservation);
+  stays << std::count_if(impl_->people.begin(), impl_->people.end(),
+                         [](const Person &person) {
+                           return person.partyIndex != 0;
+                         })
+        << '\n';
+  for (const auto &person : impl_->people)
+    if (person.partyIndex != 0)
+      stays << person.id << ' ' << person.partyIndex << '\n';
+  const auto stayState = stays.str();
+  o << "GUEST_STAYS " << stayState.size() << '\n' << stayState << '\n';
   return o.str();
 }
+namespace {
+// Reads one "TAG bytes\n<bytes>\n" block written by Simulation::save.
+std::string readSaveSection(std::istream &in, std::string_view expected) {
+  std::string tag;
+  std::size_t bytes{};
+  in >> tag >> bytes;
+  if (!in || tag != expected || bytes > 32 * 1024 * 1024 || in.get() != '\n')
+    throw std::invalid_argument("invalid save section");
+  std::string state(bytes, '\0');
+  in.read(state.data(), static_cast<std::streamsize>(bytes));
+  if (!in || static_cast<std::size_t>(in.gcount()) != bytes ||
+      in.get() != '\n')
+    throw std::invalid_argument("truncated save section");
+  return state;
+}
+} // namespace
+
 Simulation Simulation::load(std::string_view data) {
   if (data.size() > 64 * 1024 * 1024)
     throw std::invalid_argument("simulation save too large");
@@ -3614,7 +4000,7 @@ Simulation Simulation::load(std::string_view data) {
   std::string magic;
   int version, w, h, f;
   i >> magic >> version;
-  if (magic != "HHGS" || version < 2 || version > 13)
+  if (magic != "HHGS" || version < 2 || version > 14)
     throw std::invalid_argument("unsupported simulation save");
   std::uint64_t seed;
   i >> seed >> w >> h >> f;
@@ -4403,6 +4789,51 @@ Simulation Simulation::load(std::string_view data) {
           "unexpected reservation check-in trailing data");
   }
 
+  if (version >= 14) {
+    std::istringstream stays{readSaveSection(i, "GUEST_STAYS")};
+    std::size_t count{};
+    stays >> d.economy.guestCompensationCents >> count;
+    if (!stays || d.economy.guestCompensationCents < 0 ||
+        count != d.reservations.size())
+      throw std::invalid_argument("saved stays do not match simulation");
+    std::int64_t compensation = 0;
+    for (auto &reservation : d.reservations) {
+      EntityId id{};
+      stays >> id >> reservation.partySize >> reservation.compensationCents >>
+          reservation.lastNoiseNight;
+      if (!stays || id != reservation.id || reservation.partySize < 1 ||
+          reservation.partySize > 4 || reservation.compensationCents < 0 ||
+          reservation.compensationCents >
+              reservation.nightlyRateCents *
+                  (reservation.departureDay - reservation.arrivalDay) ||
+          reservation.lastNoiseNight < -1)
+        throw std::invalid_argument("invalid saved stay");
+      compensation += reservation.compensationCents;
+    }
+    if (compensation != d.economy.guestCompensationCents)
+      throw std::invalid_argument("saved guest compensation does not add up");
+    stays >> count;
+    if (!stays || count > d.people.size())
+      throw std::invalid_argument("invalid saved companion count");
+    std::unordered_map<EntityId, Person *> guestsById;
+    for (auto &person : d.people)
+      if (person.kind == PersonKind::Guest)
+        guestsById.emplace(person.id, &person);
+    for (std::size_t index = 0; index < count; ++index) {
+      EntityId id{};
+      int partyIndex{};
+      stays >> id >> partyIndex;
+      const auto guest = guestsById.find(id);
+      if (!stays || guest == guestsById.end() || partyIndex < 1 ||
+          partyIndex > 3 || guest->second->partyIndex != 0)
+        throw std::invalid_argument("invalid saved companion");
+      guest->second->partyIndex = partyIndex;
+    }
+    stays >> std::ws;
+    if (!stays.eof())
+      throw std::invalid_argument("unexpected saved stay data");
+  }
+
   if (!i)
     throw std::invalid_argument("corrupt simulation save");
   i >> std::ws;
@@ -4469,11 +4900,20 @@ Simulation Simulation::load(std::string_view data) {
     addEntityId(order.id);
 
   std::unordered_map<EntityId, int> guestsByReservation;
+  // Bit per party position: exactly one guest may hold each.
+  std::unordered_map<EntityId, unsigned> partyPositions;
   for (const auto &person : d.people) {
     if (person.kind == PersonKind::Guest) {
       if (!reservationById.contains(person.reservation) || person.task != 0)
         throw std::invalid_argument("invalid saved guest references");
       ++guestsByReservation[person.reservation];
+      const unsigned position = 1u << person.partyIndex;
+      auto &taken = partyPositions[person.reservation];
+      if (person.partyIndex >=
+              reservationById.at(person.reservation)->partySize ||
+          (taken & position))
+        throw std::invalid_argument("invalid saved party");
+      taken |= position;
       if (person.state == PersonState::CheckedOut &&
           !reservationById.at(person.reservation)->completed)
         throw std::invalid_argument("invalid saved guest lifecycle");
@@ -4499,8 +4939,10 @@ Simulation Simulation::load(std::string_view data) {
          (reservation.checkedIn || reservation.checkoutStarted ||
           !reservation.completed)) ||
         (!reservation.completed &&
-         guestsByReservation[reservation.id] != (reservation.arrived ? 1 : 0)) ||
-        (reservation.completed && guestsByReservation[reservation.id] > 1))
+         guestsByReservation[reservation.id] != 
+             (reservation.arrived ? reservation.partySize : 0)) ||
+        (reservation.completed && 
+         guestsByReservation[reservation.id] > reservation.partySize))
       throw std::invalid_argument("invalid saved reservation references");
     if (!reservation.checkoutStarted && !reservation.completed &&
         room->second->reservationId != reservation.id)
