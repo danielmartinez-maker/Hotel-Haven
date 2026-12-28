@@ -1,7 +1,4 @@
-cbuffer CameraConstants : register(b0)
-{
-    row_major float4x4 viewProjection;
-};
+#include "Lighting.hlsli"
 
 struct VSInput
 {
@@ -38,9 +35,11 @@ VSOutput VSMain(VSInput input)
 
 float4 PSMain(VSOutput input) : SV_TARGET
 {
-    // Derivative normals keep the instanced mesh format unchanged while making
-    // furniture, walls and characters legible in the orthographic view.
+    // Derivative normals keep the instanced format small; a visible face
+    // always points towards the viewer, which settles the sign.
     float3 normal = normalize(cross(ddx(input.worldPosition), ddy(input.worldPosition)));
-    float lighting = 0.52 + 0.48 * dot(abs(normal), normalize(float3(0.45, 0.85, 0.30)));
-    return float4(input.color.rgb * lighting, input.color.a);
+    normal *= dot(normal, toViewer.xyz) < 0.0f ? -1.0f : 1.0f;
+    // Box colours are picked by eye, so they are stored display-encoded.
+    const float3 lit = shade(srgbToLinear(input.color.rgb), normal, input.worldPosition);
+    return float4(linearToSrgb(lit), input.color.a);
 }

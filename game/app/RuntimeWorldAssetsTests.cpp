@@ -117,7 +117,8 @@ int main() {
     hh::renderer::RuntimeAssetRegistry registry;
     const std::array<const char*, 9> ids{
         "HH_A030", "HH_A113", "HH_A121", "HH_A126", "HH_A166",
-        "HH_A169", "HH_A171", "HH_A186", "HH_A396"};
+        "HH_A169", "HH_A171", "HH_A186", "HH_A396",
+        "HH_A434", "HH_A442", "HH_A444", "HH_A445"};
     for (const char* id : ids)
       (void)registry.addHasset(makeHasset(id, std::string(id) == "HH_A171" ? 0.55f : 1.0f));
 

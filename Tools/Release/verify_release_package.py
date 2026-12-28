@@ -15,6 +15,7 @@ REQUIRED_RUNTIME_FILES = (
     "hotel_haven_headless.exe",
     "shaders/InstancedBox.hlsl",
     "shaders/Mesh.hlsl",
+    "shaders/Lighting.hlsli",
     "data/balance.json",
     "README.md",
     "IMPLEMENTATION_STATUS.md",

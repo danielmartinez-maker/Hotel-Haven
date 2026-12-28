@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -23,6 +24,34 @@ std::string hresultError(std::string_view operation, HRESULT result) {
     stream << operation << " failed (HRESULT 0x" << std::hex << std::uppercase
            << static_cast<unsigned long>(result) << ')';
     return stream.str();
+}
+
+constexpr UINT kShadowMapSize = 2048;
+
+DirectX::XMVECTOR sunDirection() {
+    return DirectX::XMVector3Normalize(DirectX::XMVectorSet(-0.55f, 0.95f, -0.12f, 0.0f));
+}
+
+// Covers what the camera can see, moving in whole shadow texels so edges do
+// not shimmer while the view pans.
+DirectX::XMMATRIX lightMatrix(const OrthoCamera& camera) {
+    const float pitch = DirectX::XMConvertToRadians(camera.pitchDegrees());
+    const float halfWidth = camera.orthoHeight() * camera.aspectRatio() * 0.5f;
+    const float halfDepth = camera.orthoHeight() * 0.5f / std::max(std::sin(pitch), 0.2f);
+    const float radius = std::sqrt(halfWidth * halfWidth + halfDepth * halfDepth) + 4.0f;
+    const float texel = 2.0f * radius / static_cast<float>(kShadowMapSize);
+    const Vec3 target = camera.target();
+
+    const DirectX::XMMATRIX rotation = DirectX::XMMatrixLookAtLH(
+        sunDirection(), DirectX::XMVectorZero(), DirectX::XMVectorSet(0.0f, 0.0f, 1.0f, 0.0f));
+    DirectX::XMFLOAT3 center{};
+    DirectX::XMStoreFloat3(&center, DirectX::XMVector3TransformCoord(
+        DirectX::XMVectorSet(target.x, target.y, target.z, 1.0f), rotation));
+    const float x = std::round(center.x / texel) * texel;
+    const float y = std::round(center.y / texel) * texel;
+    const float depth = radius + 40.0f;
+    return DirectX::XMMatrixMultiply(rotation, DirectX::XMMatrixOrthographicOffCenterLH(
+        x - radius, x + radius, y - radius, y + radius, center.z - depth, center.z + depth));
 }
 
 RendererResult compileShader(
@@ -72,6 +101,10 @@ struct D3D11Renderer::InstanceData {
 
 struct D3D11Renderer::CameraConstants {
     DirectX::XMFLOAT4X4 viewProjection;
+    DirectX::XMFLOAT4X4 lightViewProjection;
+    DirectX::XMFLOAT4 toSun;
+    DirectX::XMFLOAT4 toViewer;
+    DirectX::XMFLOAT4 shadowInfo;
 };
 
 struct D3D11Renderer::MeshGpuVertex {
@@ -167,6 +200,12 @@ RendererResult D3D11Renderer::initialize(
         return result;
     }
 
+    result = createShadowResources();
+    if (!result) {
+        shutdown();
+        return result;
+    }
+
     result = createSizeDependentResources(width, height);
     if (!result) {
         shutdown();
@@ -186,15 +225,43 @@ RendererResult D3D11Renderer::createSizeDependentResources(
         return RendererResult::success();
     }
 
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> backBuffer;
     const HRESULT bufferResult = swapChain_->GetBuffer(
-        0, IID_PPV_ARGS(backBuffer.GetAddressOf()));
+        0, IID_PPV_ARGS(backBuffer_.ReleaseAndGetAddressOf()));
     if (FAILED(bufferResult)) {
         return RendererResult::failure(hresultError("IDXGISwapChain::GetBuffer", bufferResult));
     }
 
+    // Both the colour and the depth format have to support the sample count.
+    UINT samples = 4;
+    UINT colorLevels = 0;
+    UINT depthLevels = 0;
+    if (FAILED(device_->CheckMultisampleQualityLevels(
+            DXGI_FORMAT_R8G8B8A8_UNORM, samples, &colorLevels)) ||
+        FAILED(device_->CheckMultisampleQualityLevels(
+            DXGI_FORMAT_D24_UNORM_S8_UINT, samples, &depthLevels)) ||
+        colorLevels == 0 || depthLevels == 0) {
+        samples = 1;
+    }
+    if (samples > 1) {
+        D3D11_TEXTURE2D_DESC colorDescription{};
+        colorDescription.Width = width;
+        colorDescription.Height = height;
+        colorDescription.MipLevels = 1;
+        colorDescription.ArraySize = 1;
+        colorDescription.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        colorDescription.SampleDesc.Count = samples;
+        colorDescription.Usage = D3D11_USAGE_DEFAULT;
+        colorDescription.BindFlags = D3D11_BIND_RENDER_TARGET;
+        const HRESULT colorResult = device_->CreateTexture2D(
+            &colorDescription, nullptr, sampledColor_.ReleaseAndGetAddressOf());
+        if (FAILED(colorResult)) {
+            return RendererResult::failure(hresultError("ID3D11Device::CreateTexture2D(color)", colorResult));
+        }
+    }
+
     const HRESULT targetResult = device_->CreateRenderTargetView(
-        backBuffer.Get(), nullptr, renderTargetView_.GetAddressOf());
+        sampledColor_ ? sampledColor_.Get() : backBuffer_.Get(),
+        nullptr, renderTargetView_.GetAddressOf());
     if (FAILED(targetResult)) {
         return RendererResult::failure(hresultError("ID3D11Device::CreateRenderTargetView", targetResult));
     }
@@ -205,7 +272,7 @@ RendererResult D3D11Renderer::createSizeDependentResources(
     depthDescription.MipLevels = 1;
     depthDescription.ArraySize = 1;
     depthDescription.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
-    depthDescription.SampleDesc.Count = 1;
+    depthDescription.SampleDesc.Count = samples;
     depthDescription.SampleDesc.Quality = 0;
     depthDescription.Usage = D3D11_USAGE_DEFAULT;
     depthDescription.BindFlags = D3D11_BIND_DEPTH_STENCIL;
@@ -240,6 +307,8 @@ RendererResult D3D11Renderer::resize(std::uint32_t width, std::uint32_t height) 
         context_->OMSetRenderTargets(0, nullptr, nullptr);
     }
     renderTargetView_.Reset();
+    sampledColor_.Reset();
+    backBuffer_.Reset();
     depthStencilView_.Reset();
     depthTexture_.Reset();
     width_ = width;
@@ -442,6 +511,7 @@ RendererResult D3D11Renderer::createPipelineStates() {
     solidDescription.FillMode = D3D11_FILL_SOLID;
     solidDescription.CullMode = D3D11_CULL_BACK;
     solidDescription.DepthClipEnable = TRUE;
+    solidDescription.MultisampleEnable = TRUE;
     HRESULT result = device_->CreateRasterizerState(
         &solidDescription, solidRasterizer_.GetAddressOf());
     if (FAILED(result)) {
@@ -499,6 +569,166 @@ RendererResult D3D11Renderer::createPipelineStates() {
     return RendererResult::success();
 }
 
+RendererResult D3D11Renderer::createShadowResources() {
+    D3D11_TEXTURE2D_DESC textureDescription{};
+    textureDescription.Width = kShadowMapSize;
+    textureDescription.Height = kShadowMapSize;
+    textureDescription.MipLevels = 1;
+    textureDescription.ArraySize = 1;
+    textureDescription.Format = DXGI_FORMAT_R32_TYPELESS;
+    textureDescription.SampleDesc.Count = 1;
+    textureDescription.Usage = D3D11_USAGE_DEFAULT;
+    textureDescription.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+    HRESULT result = device_->CreateTexture2D(
+        &textureDescription, nullptr, texture.GetAddressOf());
+    if (FAILED(result)) {
+        return RendererResult::failure(hresultError("ID3D11Device::CreateTexture2D(shadow)", result));
+    }
+
+    D3D11_DEPTH_STENCIL_VIEW_DESC depthDescription{};
+    depthDescription.Format = DXGI_FORMAT_D32_FLOAT;
+    depthDescription.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+    result = device_->CreateDepthStencilView(
+        texture.Get(), &depthDescription, shadowDepthView_.GetAddressOf());
+    if (FAILED(result)) {
+        return RendererResult::failure(hresultError("ID3D11Device::CreateDepthStencilView(shadow)", result));
+    }
+
+    D3D11_SHADER_RESOURCE_VIEW_DESC viewDescription{};
+    viewDescription.Format = DXGI_FORMAT_R32_FLOAT;
+    viewDescription.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    viewDescription.Texture2D.MipLevels = 1;
+    result = device_->CreateShaderResourceView(
+        texture.Get(), &viewDescription, shadowView_.GetAddressOf());
+    if (FAILED(result)) {
+        return RendererResult::failure(hresultError("ID3D11Device::CreateShaderResourceView(shadow)", result));
+    }
+
+    D3D11_SAMPLER_DESC samplerDescription{};
+    samplerDescription.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+    samplerDescription.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+    samplerDescription.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+    samplerDescription.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    samplerDescription.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
+    samplerDescription.MaxLOD = D3D11_FLOAT32_MAX;
+    result = device_->CreateSamplerState(&samplerDescription, shadowSampler_.GetAddressOf());
+    if (FAILED(result)) {
+        return RendererResult::failure(hresultError("ID3D11Device::CreateSamplerState(shadow)", result));
+    }
+
+    D3D11_RASTERIZER_DESC rasterizerDescription{};
+    rasterizerDescription.FillMode = D3D11_FILL_SOLID;
+    // Both sides cast, so thin and open meshes keep their shadows.
+    rasterizerDescription.CullMode = D3D11_CULL_NONE;
+    rasterizerDescription.SlopeScaledDepthBias = 1.5f;
+    rasterizerDescription.DepthClipEnable = FALSE;
+    result = device_->CreateRasterizerState(
+        &rasterizerDescription, shadowRasterizer_.GetAddressOf());
+    if (FAILED(result)) {
+        return RendererResult::failure(hresultError("ID3D11Device::CreateRasterizerState(shadow)", result));
+    }
+    return RendererResult::success();
+}
+
+RendererResult D3D11Renderer::uploadCamera(
+    const DirectX::XMMATRIX& viewProjection,
+    const DirectX::XMMATRIX& lightViewProjection,
+    const OrthoCamera& camera) {
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    const HRESULT mapResult = context_->Map(
+        cameraConstantBuffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
+    if (FAILED(mapResult)) {
+        return RendererResult::failure(hresultError("ID3D11DeviceContext::Map(camera)", mapResult));
+    }
+    auto* constants = static_cast<CameraConstants*>(mapped.pData);
+    DirectX::XMStoreFloat4x4(&constants->viewProjection, viewProjection);
+    DirectX::XMStoreFloat4x4(&constants->lightViewProjection, lightViewProjection);
+    DirectX::XMStoreFloat4(&constants->toSun, sunDirection());
+    const Vec3 eye = camera.worldPosition();
+    const Vec3 target = camera.target();
+    DirectX::XMStoreFloat4(&constants->toViewer, DirectX::XMVector3Normalize(
+        DirectX::XMVectorSet(eye.x - target.x, eye.y - target.y, eye.z - target.z, 0.0f)));
+    constants->shadowInfo = DirectX::XMFLOAT4(
+        1.0f / static_cast<float>(kShadowMapSize), 1.0f, 0.0f, 0.0f);
+    context_->Unmap(cameraConstantBuffer_.Get(), 0);
+    return RendererResult::success();
+}
+
+RendererResult D3D11Renderer::renderShadowMap(
+    const ComposedScene& scene,
+    const OrthoCamera& camera,
+    const DirectX::XMMATRIX& lightViewProjection) {
+    ID3D11ShaderResourceView* none = nullptr;
+    context_->PSSetShaderResources(0, 1, &none);
+    context_->OMSetRenderTargets(0, nullptr, shadowDepthView_.Get());
+    context_->ClearDepthStencilView(shadowDepthView_.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
+    const D3D11_VIEWPORT shadowViewport{
+        0.0f, 0.0f,
+        static_cast<float>(kShadowMapSize), static_cast<float>(kShadowMapSize),
+        0.0f, 1.0f};
+    context_->RSSetViewports(1, &shadowViewport);
+
+    RendererResult result = uploadCamera(lightViewProjection, lightViewProjection, camera);
+    if (result) {
+        shadowPass_ = true;
+        result = drawBatch(scene.opaque, false, false);
+        if (result) {
+            result = drawMeshBatch(scene.opaqueMeshes, false, false);
+        }
+        shadowPass_ = false;
+    }
+    return result;
+}
+
+RendererResult D3D11Renderer::renderWorld(const ComposedScene& scene, const OrthoCamera& camera) {
+    if (device_ == nullptr || context_ == nullptr || swapChain_ == nullptr) {
+        return RendererResult::failure("renderWorld called before renderer initialization");
+    }
+    if (width_ == 0 || height_ == 0) {
+        return RendererResult::success();
+    }
+
+    meshDrawCalls_ = 0;
+    const DirectX::XMMATRIX lightViewProjection = lightMatrix(camera);
+    RendererResult result = renderShadowMap(scene, camera, lightViewProjection);
+    if (!result) {
+        return result;
+    }
+    result = uploadCamera(camera.viewProjectionMatrix(), lightViewProjection, camera);
+    if (!result) {
+        return result;
+    }
+
+    constexpr float clearColor[4] = {0.44f, 0.60f, 0.38f, 1.0f};
+    context_->ClearRenderTargetView(renderTargetView_.Get(), clearColor);
+    context_->ClearDepthStencilView(
+        depthStencilView_.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+    ID3D11RenderTargetView* renderTarget = renderTargetView_.Get();
+    context_->OMSetRenderTargets(1, &renderTarget, depthStencilView_.Get());
+    context_->RSSetViewports(1, &viewport_);
+    ID3D11ShaderResourceView* shadow = shadowView_.Get();
+    context_->PSSetShaderResources(0, 1, &shadow);
+    ID3D11SamplerState* sampler = shadowSampler_.Get();
+    context_->PSSetSamplers(0, 1, &sampler);
+
+    result = drawBatch(scene.opaque, false, false);
+    if (result) result = drawMeshBatch(scene.opaqueMeshes, false, false);
+    if (result) result = drawBatch(scene.translucent, false, true);
+    if (result) result = drawMeshBatch(scene.translucentMeshes, false, true);
+    if (result) result = drawBatch(scene.wireframe, true, true);
+    if (result) result = drawMeshBatch(scene.wireframeMeshes, true, true);
+    if (!result) {
+        return result;
+    }
+
+    if (sampledColor_) {
+        context_->ResolveSubresource(
+            backBuffer_.Get(), 0, sampledColor_.Get(), 0, DXGI_FORMAT_R8G8B8A8_UNORM);
+    }
+    return RendererResult::success();
+}
+
 RendererResult D3D11Renderer::drawBatch(
     const std::vector<ComposedBox>& boxes,
     bool wireframe,
@@ -507,7 +737,9 @@ RendererResult D3D11Renderer::drawBatch(
         return RendererResult::success();
     }
 
-    context_->RSSetState(wireframe ? wireframeRasterizer_.Get() : solidRasterizer_.Get());
+    context_->RSSetState(shadowPass_ ? shadowRasterizer_.Get()
+                         : wireframe ? wireframeRasterizer_.Get()
+                                     : solidRasterizer_.Get());
     context_->OMSetBlendState(
         alphaBlend ? alphaBlend_.Get() : opaqueBlend_.Get(), nullptr, 0xFFFFFFFFu);
     context_->OMSetDepthStencilState(
@@ -516,9 +748,10 @@ RendererResult D3D11Renderer::drawBatch(
     context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context_->IASetIndexBuffer(cubeIndexBuffer_.Get(), DXGI_FORMAT_R16_UINT, 0);
     context_->VSSetShader(vertexShader_.Get(), nullptr, 0);
-    context_->PSSetShader(pixelShader_.Get(), nullptr, 0);
+    context_->PSSetShader(shadowPass_ ? nullptr : pixelShader_.Get(), nullptr, 0);
     ID3D11Buffer* cameraBuffer = cameraConstantBuffer_.Get();
     context_->VSSetConstantBuffers(0, 1, &cameraBuffer);
+    context_->PSSetConstantBuffers(0, 1, &cameraBuffer);
 
     ID3D11Buffer* vertexBuffers[] = {cubeVertexBuffer_.Get(), instanceBuffer_.Get()};
     const UINT strides[] = {
@@ -668,7 +901,9 @@ RendererResult D3D11Renderer::drawMeshBatch(
         return RendererResult::failure("mesh draw requested without a runtime asset registry");
     }
 
-    context_->RSSetState(wireframe ? wireframeRasterizer_.Get() : solidRasterizer_.Get());
+    context_->RSSetState(shadowPass_ ? shadowRasterizer_.Get()
+                         : wireframe ? wireframeRasterizer_.Get()
+                                     : solidRasterizer_.Get());
     context_->OMSetBlendState(
         alphaBlend ? alphaBlend_.Get() : opaqueBlend_.Get(), nullptr, 0xFFFFFFFFu);
     context_->OMSetDepthStencilState(
@@ -676,9 +911,10 @@ RendererResult D3D11Renderer::drawMeshBatch(
     context_->IASetInputLayout(meshInputLayout_.Get());
     context_->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     context_->VSSetShader(meshVertexShader_.Get(), nullptr, 0);
-    context_->PSSetShader(meshPixelShader_.Get(), nullptr, 0);
+    context_->PSSetShader(shadowPass_ ? nullptr : meshPixelShader_.Get(), nullptr, 0);
     ID3D11Buffer* cameraBuffer = cameraConstantBuffer_.Get();
     context_->VSSetConstantBuffers(0, 1, &cameraBuffer);
+    context_->PSSetConstantBuffers(0, 1, &cameraBuffer);
     ID3D11Buffer* meshBuffer = meshConstantBuffer_.Get();
     context_->VSSetConstantBuffers(1, 1, &meshBuffer);
 
@@ -747,7 +983,8 @@ RendererResult D3D11Renderer::drawMeshBatch(
             context_->IASetVertexBuffers(0, 1, &vertexBuffer, &stride, &offset);
             context_->IASetIndexBuffer(primitive.indexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
             context_->DrawIndexed(primitive.indexCount, 0, 0);
-            ++meshDrawCalls_;
+            if (!shadowPass_)
+                ++meshDrawCalls_;
         }
     }
 
@@ -755,70 +992,8 @@ RendererResult D3D11Renderer::drawMeshBatch(
 }
 
 RendererResult D3D11Renderer::render(const ComposedScene& scene, const OrthoCamera& camera) {
-    if (device_ == nullptr || context_ == nullptr || swapChain_ == nullptr) {
-        return RendererResult::failure("render called before renderer initialization");
-    }
-    if (width_ == 0 || height_ == 0) {
-        return RendererResult::success();
-    }
-
-    meshDrawCalls_ = 0;
-
-    D3D11_MAPPED_SUBRESOURCE mapped{};
-    const HRESULT mapResult = context_->Map(
-        cameraConstantBuffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
-    if (FAILED(mapResult)) {
-        return RendererResult::failure(hresultError("ID3D11DeviceContext::Map(camera)", mapResult));
-    }
-    auto* constants = static_cast<CameraConstants*>(mapped.pData);
-    DirectX::XMStoreFloat4x4(&constants->viewProjection, camera.viewProjectionMatrix());
-    context_->Unmap(cameraConstantBuffer_.Get(), 0);
-
-    constexpr float clearColor[4] = {0.075f, 0.085f, 0.10f, 1.0f};
-    context_->ClearRenderTargetView(renderTargetView_.Get(), clearColor);
-    context_->ClearDepthStencilView(
-        depthStencilView_.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
-
-    ID3D11RenderTargetView* renderTarget = renderTargetView_.Get();
-    context_->OMSetRenderTargets(1, &renderTarget, depthStencilView_.Get());
-    context_->RSSetViewports(1, &viewport_);
-
-    RendererResult result = drawBatch(scene.opaque, false, false);
-    if (!result) {
-        return result;
-    }
-    result = drawMeshBatch(scene.opaqueMeshes, false, false);
-    if (!result) {
-        return result;
-    }
-    result = drawBatch(scene.translucent, false, true);
-    if (!result) {
-        return result;
-    }
-    result = drawMeshBatch(scene.translucentMeshes, false, true);
-    if (!result) {
-        return result;
-    }
-    result = drawBatch(scene.wireframe, true, true);
-    if (!result) {
-        return result;
-    }
-    result = drawMeshBatch(scene.wireframeMeshes, true, true);
-    if (!result) {
-        return result;
-    }
-
-    const HRESULT presentResult = swapChain_->Present(1, 0);
-    if (presentResult == DXGI_ERROR_DEVICE_REMOVED || presentResult == DXGI_ERROR_DEVICE_RESET) {
-        const HRESULT reason = device_->GetDeviceRemovedReason();
-        return RendererResult::failure(
-            hresultError("IDXGISwapChain::Present(device lost)", reason));
-    }
-    if (FAILED(presentResult)) {
-        return RendererResult::failure(hresultError("IDXGISwapChain::Present", presentResult));
-    }
-
-    return RendererResult::success();
+    RendererResult result = renderWorld(scene, camera);
+    return result ? present() : result;
 }
 
 void D3D11Renderer::setAssetRegistry(const RuntimeAssetRegistry* registry) noexcept {
@@ -841,6 +1016,10 @@ void D3D11Renderer::shutdown() noexcept {
     meshCache_.clear();
     assetRegistry_ = nullptr;
     meshDrawCalls_ = 0;
+    shadowDepthView_.Reset();
+    shadowView_.Reset();
+    shadowSampler_.Reset();
+    shadowRasterizer_.Reset();
     depthReadState_.Reset();
     depthWriteState_.Reset();
     alphaBlend_.Reset();
@@ -861,6 +1040,8 @@ void D3D11Renderer::shutdown() noexcept {
     depthStencilView_.Reset();
     depthTexture_.Reset();
     renderTargetView_.Reset();
+    sampledColor_.Reset();
+    backBuffer_.Reset();
     swapChain_.Reset();
     context_.Reset();
     device_.Reset();

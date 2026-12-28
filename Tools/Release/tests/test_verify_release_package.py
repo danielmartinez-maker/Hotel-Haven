@@ -11,6 +11,7 @@ REQUIRED_FILES = {
     "hotel_haven_headless.exe": b"headless",
     "shaders/InstancedBox.hlsl": b"shader",
     "shaders/Mesh.hlsl": b"shader",
+    "shaders/Lighting.hlsli": b"shader",
     "data/balance.json": b"{}",
     "README.md": b"readme",
     "IMPLEMENTATION_STATUS.md": b"status",

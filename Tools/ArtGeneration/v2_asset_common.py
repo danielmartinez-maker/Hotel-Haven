@@ -8,7 +8,9 @@ from typing import Callable
 import numpy as np
 import trimesh
 
-PALETTE = {
+from material_palette import with_shared
+
+PALETTE = with_shared({
     'MAT_WOOD_WARM': ((0.42, 0.22, 0.10, 1.0), 0.0, 0.52),
     'MAT_UPHOLSTERY': ((0.42, 0.31, 0.25, 1.0), 0.0, 0.84),
     'MAT_STAINLESS': ((0.58, 0.61, 0.62, 1.0), 0.85, 0.42),
@@ -23,7 +25,7 @@ PALETTE = {
     'MAT_CHARACTER_COMPOSITE': ((0.24, 0.26, 0.30, 1.0), 0.0, 0.68),
     'MAT_EMISSIVE_WARM': ((0.92, 0.64, 0.30, 1.0), 0.0, 0.34),
     'MAT_VEGETATION': ((0.18, 0.32, 0.16, 1.0), 0.0, 0.80),
-}
+})
 
 PROFILE_ASSET_TYPES = {
     'P_ARCH_STATIC': 'StaticMeshAsset',

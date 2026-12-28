@@ -58,6 +58,8 @@ int main() {
         {"HH_A030", 30},  {"HH_A113", 113}, {"HH_A121", 121},
         {"HH_A126", 126}, {"HH_A166", 166}, {"HH_A169", 169},
         {"HH_A171", 171}, {"HH_A186", 186}, {"HH_A396", 396},
+        {"HH_A444", 444}, {"HH_A445", 445}, {"HH_A442", 442},
+        {"HH_A434", 434},
     };
     std::vector<std::string> requestedIds;
     const WorldAssetSet resolved = resolveWorldAssets(
@@ -69,7 +71,7 @@ int main() {
           return visual(found->second);
         });
     require(requestedIds.size() == expectedIds.size(),
-            "startup world asset resolver did not resolve exactly nine assets");
+            "startup world asset resolver did not resolve each bound asset once");
     require(resolved.straightStair->handle == AssetHandle{30},
             "straight stair startup binding mismatch");
     require(resolved.guestBed->handle == AssetHandle{113},
@@ -88,6 +90,11 @@ int main() {
             "reception desk startup binding mismatch");
     require(resolved.pottedPlant->handle == AssetHandle{396},
             "potted plant startup binding mismatch");
+    require(resolved.treeSmall->handle == AssetHandle{444} &&
+                resolved.treeLarge->handle == AssetHandle{445} &&
+                resolved.hedge->handle == AssetHandle{442} &&
+                resolved.streetLamp->handle == AssetHandle{434},
+            "grounds startup binding mismatch");
 
     auto game = hh::game::Simulation::tutorial(19);
     const auto before = game.save();

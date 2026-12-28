@@ -180,6 +180,7 @@ if(WIN32)
         COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:hotel_haven>/shaders"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/InstancedBox.hlsl" "$<TARGET_FILE_DIR:hotel_haven>/shaders/InstancedBox.hlsl"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/Mesh.hlsl" "$<TARGET_FILE_DIR:hotel_haven>/shaders/Mesh.hlsl"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/Lighting.hlsli" "$<TARGET_FILE_DIR:hotel_haven>/shaders/Lighting.hlsli"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/game/data" "$<TARGET_FILE_DIR:hotel_haven>/data")
 
     add_custom_target(hotel_haven_stage_runtime_assets
@@ -191,7 +192,7 @@ if(WIN32)
         COMMENT "Staging 745 renderer-safe cooked Hotel Haven assets")
 
     install(TARGETS hotel_haven RUNTIME DESTINATION .)
-    install(FILES renderer/shaders/InstancedBox.hlsl renderer/shaders/Mesh.hlsl DESTINATION shaders)
+    install(FILES renderer/shaders/InstancedBox.hlsl renderer/shaders/Mesh.hlsl renderer/shaders/Lighting.hlsli DESTINATION shaders)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Build/CookedAssets/"
         DESTINATION data/assets
         FILES_MATCHING PATTERN "*.hasset")

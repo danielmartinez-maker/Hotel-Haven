@@ -38,6 +38,10 @@ struct WorldAssetSet {
   std::optional<WorldAssetVisual> showerGlass;
   std::optional<WorldAssetVisual> receptionDesk;
   std::optional<WorldAssetVisual> pottedPlant;
+  std::optional<WorldAssetVisual> treeSmall;
+  std::optional<WorldAssetVisual> treeLarge;
+  std::optional<WorldAssetVisual> hedge;
+  std::optional<WorldAssetVisual> streetLamp;
 };
 
 using WorldAssetResolver =
