@@ -115,7 +115,7 @@ void writeBytes(const std::filesystem::path& path,
 int main() {
   try {
     hh::renderer::RuntimeAssetRegistry registry;
-    const std::array<const char*, 9> ids{
+    const std::array<const char*, 13> ids{
         "HH_A030", "HH_A113", "HH_A121", "HH_A126", "HH_A166",
         "HH_A169", "HH_A171", "HH_A186", "HH_A396",
         "HH_A434", "HH_A442", "HH_A444", "HH_A445"};
@@ -153,7 +153,7 @@ int main() {
     hh::renderer::RuntimeAssetRegistry startupRegistry;
     const hh::client::WorldAssetSet startupAssets =
         hh::client::loadWorldAssetsFromDirectory(startupRegistry, root);
-    require(startupRegistry.size() == 10u,
+    require(startupRegistry.size() == ids.size() + 1,
             "startup did not load the complete cooked asset directory");
     require(startupAssets.guestBed->handle == startupRegistry.resolve("HH_A113"),
             "startup asset set did not bind guest bed handle");

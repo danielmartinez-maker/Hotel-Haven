@@ -4,6 +4,7 @@
 #include "GameUiCommandRouter.h"
 #include "InGameUiContract.h"
 #include "RuntimeWorldAssets.h"
+#include "UiDraw.h"
 #include "d3d11/D3D11Renderer.h"
 #include "hh/frontend/AlertCenter.h"
 #include "hh/frontend/EconomyDashboard.h"
@@ -71,6 +72,7 @@ private:
   hh::renderer::RuntimeAssetRegistry *registry_{};
 };
 struct Client {
+  draw::Session drawing;
   Simulation simulation;
   hh::game::SimulationView snapshot;
   hh::game::ConstructionSnapshot construction;

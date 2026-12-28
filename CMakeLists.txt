@@ -103,7 +103,8 @@ if(WIN32)
     add_library(hh_final07_ui_compile OBJECT
         game/app/GameMain.cpp
         game/app/ClientUi.cpp
-        game/app/Final07Panels.cpp)
+        game/app/Final07Panels.cpp
+        game/app/UiDraw.cpp)
     target_compile_definitions(hh_final07_ui_compile PRIVATE
         NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
     target_compile_features(hh_final07_ui_compile PRIVATE cxx_std_20)
@@ -156,7 +157,8 @@ if(WIN32)
     add_executable(hotel_haven WIN32
         game/app/GameMain.cpp
         game/app/ClientUi.cpp
-        game/app/Final07Panels.cpp)
+        game/app/Final07Panels.cpp
+        game/app/UiDraw.cpp)
     target_compile_definitions(hotel_haven PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
     target_link_libraries(hotel_haven PRIVATE
         hh_game
@@ -170,6 +172,7 @@ if(WIN32)
         hh_renderer_d3d11
         user32
         gdi32
+        gdiplus
         shell32
         xinput9_1_0)
     target_include_directories(hotel_haven PRIVATE game/app)
