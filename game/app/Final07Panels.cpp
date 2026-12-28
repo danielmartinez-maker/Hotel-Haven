@@ -1519,8 +1519,8 @@ void Client::paint(HDC output) {
         L"1   Inspect a room and read exact readiness diagnostics.",
         L"2   Start at 1× and watch arrivals, queues and alerts.",
         L"3   Open Operations for housekeeping, logistics and service.",
-        L"4   Overlays always show legends; unavailable data is labeled.",
-        L"5   Track Finance and Objectives before expanding."};
+        L"4   Make your own rooms in Build: Room walls, then Furniture. R turns items.",
+        L"5   When Alerts reports a complaint, open that guest and make it right."};
     for (const auto *step : steps) { if (y + vpx(52) >= bottom - vpx(70)) break; paragraph(step, 44); }
     if (y + vpx(38) < bottom) fullButton(L"Start operating · 1×", [this] {
       const auto result = ui.dispatchUiCommand(UiCommand{UiCommandType::SetSimulationSpeed, 0, 1});
