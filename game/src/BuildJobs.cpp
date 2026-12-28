@@ -17,6 +17,11 @@ constructionMaterialsFor(const ConstructionCommand &command) {
   for (const auto &placement : command.placements)
     if (const auto *definition = constructionDefinition(placement.typeId))
       add(definition->materialUnits);
+  for (const auto &edge : command.edges)
+    if (edge.kind == EdgeKind::Wall)
+      add({1, 1, 0, 0, 0});
+    else if (edge.kind == EdgeKind::Door)
+      add({1, 0, 0, 0, 1});
   return result;
 }
 

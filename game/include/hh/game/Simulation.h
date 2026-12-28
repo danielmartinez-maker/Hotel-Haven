@@ -174,6 +174,15 @@ struct RoomView {
   EntityId reservationId{};
   bool reachable{};
   bool closed{};
+  // A prefab fills its rectangle and has built-in furniture. Other rooms are
+  // whatever walls and doors enclose; their rectangle is only a bounding box.
+  bool prefab{true};
+  // How many guests the beds sleep.
+  int capacity{};
+  // Tiles of an enclosed room in y, x order; empty for a prefab.
+  std::vector<Position> tiles;
+  // Why an enclosed room cannot be sold yet; empty when it is complete.
+  std::vector<std::string> diagnostics;
 };
 struct GuestProfileView {
   GuestArchetype archetype{GuestArchetype::BudgetLeisure};
@@ -460,6 +469,7 @@ public:
   static Simulation load(std::string_view data);
 
 private:
+  static Simulation loadSave(std::string_view data);
   struct Impl;
   std::unique_ptr<Impl> impl_;
 };

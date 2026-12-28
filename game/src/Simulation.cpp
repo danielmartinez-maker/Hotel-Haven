@@ -8,6 +8,7 @@
 #include "hh/game/GuestRecovery.h"
 #include "hh/game/GuestReviews.h"
 #include "hh/game/GuestStay.h"
+#include "hh/game/RoomTopology.h"
 #include "hh/assets/Json.h"
 #include <algorithm>
 #include <array>
@@ -70,13 +71,7 @@ PersonKind personKind(StaffRole role) {
   }
   return PersonKind::Housekeeper;
 }
-bool passableKind(TileKind kind) {
-  return kind == TileKind::Floor || kind == TileKind::Door ||
-         kind == TileKind::Entrance || kind == TileKind::FrontDesk ||
-         kind == TileKind::SupplyCloset || kind == TileKind::Stairs ||
-         kind == TileKind::Bathroom || kind == TileKind::StaffRoom ||
-         kind == TileKind::Lobby;
-}
+using detail::passableKind;
 
 [[nodiscard]] std::optional<std::size_t>
 checkedTileCount(int width, int height, int floors) noexcept {
@@ -192,7 +187,7 @@ bool materialsZero(const ConstructionMaterials &materials) {
 }
 } // namespace
 
-struct Simulation::Impl {
+struct Simulation::Impl : BuildingLayout {
   static constexpr std::size_t completedTaskHistoryLimit = 128;
 
   struct FootprintBounds {
@@ -204,10 +199,8 @@ struct Simulation::Impl {
 
   std::uint64_t seed{1};
   std::mt19937_64 rng{1};
-  int width{32}, height{20}, floors{1};
   std::int64_t elapsed{}, remainderMillis{};
   EntityId nextId{1};
-  std::vector<TileKind> map;
   std::vector<Room> rooms;
   std::vector<Person> people;
   std::vector<Reservation> reservations;
@@ -301,17 +294,6 @@ struct Simulation::Impl {
            amenities.revenueCents();
   }
 
-  int index(Position p) const { return (p.floor * height + p.y) * width + p.x; }
-  bool inside(Position p) const {
-    return p.floor >= 0 && p.floor < floors && p.x >= 0 && p.x < width &&
-           p.y >= 0 && p.y < height;
-  }
-  bool passable(Position p) const {
-    if (!inside(p))
-      return false;
-    return passableKind(map[index(p)]);
-  }
-
   void invalidateTopologyCaches() {
     routeCache.clear();
     specialTileCacheValid = false;
@@ -350,25 +332,6 @@ struct Simulation::Impl {
     }
     specialTileCacheValid = true;
   }
-  template <typename Visitor>
-  void forEachNeighbor(Position p, Visitor &&visit) const {
-    const Position sameFloor[] = {{p.floor, p.x + 1, p.y},
-                                  {p.floor, p.x - 1, p.y},
-                                  {p.floor, p.x, p.y + 1},
-                                  {p.floor, p.x, p.y - 1}};
-    for (const auto next : sameFloor)
-      if (passable(next))
-        visit(next);
-
-    if (!inside(p) || map[index(p)] != TileKind::Stairs)
-      return;
-    const Position vertical[] = {{p.floor + 1, p.x, p.y},
-                                 {p.floor - 1, p.x, p.y}};
-    for (const auto next : vertical)
-      if (passable(next) && map[index(next)] == TileKind::Stairs)
-        visit(next);
-  }
-
   std::vector<Position> path(Position from, Position to) const {
     if (!passable(from) || !passable(to))
       return {};
@@ -432,27 +395,6 @@ struct Simulation::Impl {
         same(next, route.destination))
       routeCache.erase(cached);
     return next;
-  }
-
-  [[nodiscard]] std::vector<bool> reachableMask(Position from) const {
-    std::vector<bool> reachable(map.size(), false);
-    if (!passable(from))
-      return reachable;
-    std::queue<Position> pending;
-    pending.push(from);
-    reachable[static_cast<std::size_t>(index(from))] = true;
-    while (!pending.empty()) {
-      const auto current = pending.front();
-      pending.pop();
-      forEachNeighbor(current, [&](Position next) {
-        const auto nextIndex = static_cast<std::size_t>(index(next));
-        if (!reachable[nextIndex]) {
-          reachable[nextIndex] = true;
-          pending.push(next);
-        }
-      });
-    }
-    return reachable;
   }
 
   void rebuildRoomIndex() {
@@ -578,7 +520,358 @@ struct Simulation::Impl {
     return area * CostPerTileCents;
   }
 
-  [[nodiscard]] CommandResult validateBuildTile(Position p, TileKind k) const {
+  [[nodiscard]] static bool insidePrefab(const Room &room, Position p) {
+    return room.prefab && p.floor == room.floor && p.x >= room.x &&
+           p.x < room.x + room.width && p.y >= room.y &&
+           p.y < room.y + room.height;
+  }
+  [[nodiscard]] const Room *roomAt(Position p) const {
+    for (const auto &room : rooms)
+      if (insidePrefab(room, p) || holdsTile(room.tiles, p))
+        return &room;
+    return nullptr;
+  }
+  [[nodiscard]] static bool holdsTile(const std::vector<Position> &tiles,
+                                      Position p) {
+    return std::binary_search(tiles.begin(), tiles.end(), p,
+                              [](Position a, Position b) {
+                                return std::tie(a.floor, a.y, a.x) <
+                                       std::tie(b.floor, b.y, b.x);
+                              });
+  }
+  // A room somebody has booked, sleeps in or is working on must not change
+  // under them.
+  [[nodiscard]] bool roomInUse(const Room &room) const {
+    return room.reservationId != 0 || room.status == RoomStatus::Reserved ||
+           room.status == RoomStatus::Occupied ||
+           room.status == RoomStatus::Cleaning ||
+           (room.status == RoomStatus::OutOfOrder && !room.closed) ||
+           std::any_of(tasks.begin(), tasks.end(), [&](const Task &task) {
+             return task.targetId == room.id &&
+                    task.status != TaskStatus::Completed;
+           });
+  }
+
+  // A proposed building together with the rooms it would contain. Nothing in
+  // the simulation changes until commitLayout.
+  struct LayoutPlan {
+    BuildingLayout layout;
+    std::vector<ConstructionObjectView> objects;
+    std::vector<Room> rooms; // ID 0 marks a room that does not exist yet
+    std::vector<EntityId> removed;
+    ConstructionReason reason{ConstructionReason::None};
+    std::string problem;
+  };
+  [[nodiscard]] LayoutPlan currentPlan() const {
+    LayoutPlan plan;
+    plan.layout = *this;
+    plan.objects = construction.objects;
+    plan.rooms = rooms;
+    return plan;
+  }
+  static void refreshObstacles(LayoutPlan &plan) {
+    auto &layout = plan.layout;
+    layout.obstacles.assign(layout.map.size(), 0);
+    for (const auto &object : plan.objects)
+      if (object.blocksMovement)
+        for (const auto cell : detail::constructionFootprint(object))
+          layout.obstacles[static_cast<std::size_t>(layout.index(cell))] = 1;
+  }
+  // Walls and doors need something built beside them.
+  static void dropLooseEdges(BuildingLayout &layout, Position changed) {
+    for (const auto side : {GridSide::North, GridSide::East, GridSide::South,
+                            GridSide::West}) {
+      const auto beyond = neighborOnSide(changed, side);
+      const auto built = [&](Position p) {
+        return layout.inside(p) &&
+               passableKind(
+                   layout.map[static_cast<std::size_t>(layout.index(p))]);
+      };
+      if (!built(changed) && !built(beyond))
+        layout.edges.set(edgeForSide(changed, side), EdgeKind::Open);
+    }
+  }
+
+  static void describeRoom(Room &room, const RoomRegion &region,
+                           const LayoutPlan &plan,
+                           const std::vector<bool> &reached) {
+    const auto &layout = plan.layout;
+    const auto at = [&](Position p) {
+      return static_cast<std::size_t>(layout.index(p));
+    };
+    room.prefab = false;
+    room.tiles = region.tiles;
+    room.floor = region.tiles.front().floor;
+    room.x = room.y = std::numeric_limits<int>::max();
+    int right = 0, bottom = 0;
+    for (const auto tile : region.tiles) {
+      room.x = std::min(room.x, tile.x);
+      room.y = std::min(room.y, tile.y);
+      right = std::max(right, tile.x);
+      bottom = std::max(bottom, tile.y);
+    }
+    room.width = right - room.x + 1;
+    room.height = bottom - room.y + 1;
+
+    // Keep the current door while it still works, then prefer one that guests
+    // can reach.
+    std::optional<Position> door;
+    for (const auto tile : region.doorTiles)
+      if (reached[at(tile)] && (!door || same(tile, room.door)))
+        door = tile;
+    if (!door)
+      for (const auto tile : region.doorTiles)
+        if (layout.passable(tile) && (!door || same(tile, room.door)))
+          door = tile;
+    room.door = door.value_or(region.doorTiles.empty()
+                                  ? region.tiles.front()
+                                  : region.doorTiles.front());
+    room.reachable = door && reached[at(*door)];
+
+    // Where someone who came through that door can stand.
+    std::vector<Position> standing;
+    std::unordered_set<std::size_t> stood;
+    if (door) {
+      standing.push_back(*door);
+      stood.insert(at(*door));
+      for (std::size_t next = 0; next < standing.size(); ++next)
+        layout.forEachNeighbor(standing[next], [&](Position tile) {
+          if (holdsTile(region.tiles, tile) && stood.insert(at(tile)).second)
+            standing.push_back(tile);
+        });
+    }
+
+    int toilets = 0, sinks = 0, bathing = 0, lights = 0;
+    room.beds = room.capacity = 0;
+    bool usable = true;
+    constexpr GridSide sides[] = {GridSide::North, GridSide::East,
+                                  GridSide::South, GridSide::West};
+    for (const auto &object : plan.objects) {
+      if (object.origin.floor != room.floor)
+        continue;
+      const auto *definition = detail::constructionDefinition(object.typeId);
+      if (!definition || !definition->required())
+        continue;
+      const auto footprint = detail::constructionFootprint(object);
+      if (definition->support == ConstructionSupport::Wall) {
+        // A fixture on a solid wall serves the rooms it faces.
+        for (const auto side : sides)
+          if (holdsTile(region.tiles, neighborOnSide(object.origin, side)) &&
+              layout.edges.at(edgeForSide(object.origin, side)) ==
+                  EdgeKind::Open) {
+            lights += definition->light;
+            break;
+          }
+        continue;
+      }
+      if (!std::all_of(footprint.begin(), footprint.end(), [&](Position cell) {
+            return holdsTile(region.tiles, cell);
+          }))
+        continue;
+      room.beds += definition->sleeps > 0;
+      room.capacity += definition->sleeps;
+      toilets += definition->toilet;
+      sinks += definition->sink;
+      bathing += definition->bathing;
+      lights += definition->light;
+      usable &= std::any_of(
+          footprint.begin(), footprint.end(), [&](Position cell) {
+            if (stood.contains(at(cell)))
+              return true;
+            return std::any_of(
+                std::begin(sides), std::end(sides), [&](GridSide side) {
+                  const auto beside = neighborOnSide(cell, side);
+                  return layout.inside(beside) && stood.contains(at(beside)) &&
+                         layout.edges.at(edgeForSide(cell, side)) ==
+                             EdgeKind::Open;
+                });
+          });
+    }
+    room.baths = std::min({toilets, sinks, bathing});
+
+    room.diagnostics.clear();
+    const auto need = [&](bool present, const char *message) {
+      if (!present)
+        room.diagnostics.emplace_back(message);
+    };
+    need(room.beds > 0, "Missing a bed");
+    need(toilets > 0, "Missing a toilet");
+    need(sinks > 0, "Missing a sink");
+    need(bathing > 0, "Missing a shower or bath");
+    need(lights > 0, "Missing a light");
+    need(!region.doorTiles.empty(), "Missing a door entrance");
+    need(room.reachable, "Room is unreachable");
+    need(usable || !door, "Required object is unreachable");
+  }
+
+  // Works out the rooms of plan.layout, starting from plan.rooms.
+  void planRooms(LayoutPlan &plan) const {
+    const auto &layout = plan.layout;
+    Position start{-1, -1, -1};
+    if (const auto found =
+            std::find(layout.map.begin(), layout.map.end(), TileKind::Entrance);
+        found != layout.map.end()) {
+      const auto cell = static_cast<int>(found - layout.map.begin());
+      start = {cell / (width * height), cell % width, (cell / width) % height};
+    }
+    const auto reached = layout.reachableFrom(start);
+
+    std::unordered_map<EntityId, RoomRegion> kept;
+    std::vector<RoomRegion> fresh;
+    for (int floor = 0; floor < floors; ++floor) {
+      std::vector<PrefabFootprint> prefabs;
+      std::vector<KnownRegion> known;
+      for (const auto &room : plan.rooms)
+        if (room.floor == floor) {
+          if (room.prefab)
+            prefabs.push_back({room.x, room.y, room.width, room.height});
+          else
+            known.push_back({room.id, room.tiles});
+        }
+      auto regions = detectRegions(layout, floor, prefabs);
+      const auto ids = matchRegions(known, regions);
+      for (std::size_t i = 0; i < regions.size(); ++i)
+        if (ids[i] != 0)
+          kept.emplace(ids[i], std::move(regions[i]));
+        else
+          fresh.push_back(std::move(regions[i]));
+    }
+
+    std::vector<Room> next;
+    next.reserve(plan.rooms.size() + fresh.size());
+    for (auto &room : plan.rooms) {
+      if (room.prefab) {
+        room.reachable =
+            layout.inside(room.door) &&
+            reached[static_cast<std::size_t>(layout.index(room.door))] &&
+            !same(start, room.door);
+        if (!room.closed && room.status == RoomStatus::Incomplete &&
+            room.reachable)
+          room.status = RoomStatus::VacantReady;
+      } else if (const auto region = kept.find(room.id);
+                 region != kept.end()) {
+        describeRoom(room, region->second, plan, reached);
+        settleStatus(room);
+      } else {
+        plan.removed.push_back(room.id);
+        continue;
+      }
+      next.push_back(std::move(room));
+    }
+    for (const auto &region : fresh) {
+      Room room;
+      room.cleanliness = room.condition = 100;
+      room.nightlyRateCents = 12000;
+      room.nightlyRate = 120;
+      describeRoom(room, region, plan, reached);
+      room.name = freeRoomName(room.floor, next);
+      settleStatus(room);
+      next.push_back(std::move(room));
+    }
+    plan.rooms = std::move(next);
+  }
+  static void settleStatus(Room &room) {
+    if (!room.diagnostics.empty()) {
+      if (room.status == RoomStatus::VacantReady ||
+          room.status == RoomStatus::VacantDirty)
+        room.status = RoomStatus::Incomplete;
+    } else if (room.status == RoomStatus::Incomplete) {
+      room.status = room.cleanliness >= 70 ? RoomStatus::VacantReady
+                                           : RoomStatus::VacantDirty;
+    }
+  }
+  static std::string freeRoomName(int floor, const std::vector<Room> &taken) {
+    for (int number = (floor + 1) * 100 + 1;; ++number) {
+      const auto name = "Room " + std::to_string(number);
+      if (std::none_of(taken.begin(), taken.end(), [&](const Room &room) {
+            return room.name == name || "Room " + room.name == name;
+          }))
+        return name;
+    }
+  }
+
+  // Sets plan.problem if the change would disturb a room in use or, for walls
+  // and furniture, cut people or the front of house off from the entrance.
+  void checkPlan(LayoutPlan &plan, bool keepAccess) const {
+    const auto refuse = [&](ConstructionReason reason, const char *message) {
+      plan.reason = reason;
+      plan.problem = message;
+    };
+    for (const auto &room : rooms) {
+      if (room.prefab && !keepAccess)
+        continue;
+      if (!roomInUse(room))
+        continue;
+      const auto after =
+          std::find_if(plan.rooms.begin(), plan.rooms.end(),
+                       [&](const Room &next) { return next.id == room.id; });
+      if (after == plan.rooms.end() || (room.reachable && !after->reachable) ||
+          (!room.prefab &&
+           (after->tiles != room.tiles || !same(after->door, room.door) ||
+            after->capacity < room.capacity || after->baths < room.baths ||
+            (room.diagnostics.empty() && !after->diagnostics.empty())))) {
+        refuse(ConstructionReason::RoomOccupied,
+               "Room geometry cannot invalidate an occupied or reserved room");
+        return;
+      }
+    }
+    if (!plan.removed.empty()) {
+      auto staged = services;
+      for (const auto id : plan.removed)
+        if (!staged.retireRoomAndAsset(id)) {
+          refuse(ConstructionReason::ActiveDependency,
+                 "Complete housekeeping or engineering work first");
+          return;
+        }
+    }
+    if (!keepAccess)
+      return;
+    const auto before = reachableFrom(entrance());
+    const auto after = plan.layout.reachableFrom(entrance());
+    const auto cutOff = [&](Position p) {
+      const auto at = static_cast<std::size_t>(index(p));
+      return inside(p) && before[at] && !after[at];
+    };
+    if (cutOff(frontDesk()) || cutOff(supply()) ||
+        std::any_of(people.begin(), people.end(), [&](const Person &person) {
+          return person.state != PersonState::CheckedOut &&
+                 cutOff(person.position);
+        }))
+      refuse(ConstructionReason::AccessObstructed,
+             "That would cut people, reception or supplies off from the "
+             "entrance");
+  }
+
+  void commitLayout(LayoutPlan &&plan) {
+    static_cast<BuildingLayout &>(*this) = std::move(plan.layout);
+    construction.objects = std::move(plan.objects);
+    for (const auto id : plan.removed) {
+      if (!services.retireRoomAndAsset(id))
+        throw std::logic_error("room retired while still in service");
+      removeRoomSystems(id);
+    }
+    rooms = std::move(plan.rooms);
+    for (auto &room : rooms) {
+      if (room.id != 0)
+        continue;
+      room.id = nextId++;
+      registerRoomServices(room);
+    }
+    rebuildRoomIndex();
+    invalidateTopologyCaches();
+  }
+  void registerRoomServices(const Room &room) {
+    services.registerRoom(room.id, room.status == RoomStatus::VacantReady
+                                       ? ServiceRoomStatus::Ready
+                                       : ServiceRoomStatus::Blocked);
+    services.registerAsset(
+        room.id,
+        std::clamp(static_cast<int>(std::llround(room.condition * 100.0)), 0,
+                   10000));
+  }
+
+  [[nodiscard]] CommandResult
+  validateBuildTile(Position p, TileKind k, LayoutPlan *planned = nullptr) const {
     if (!inside(p) || ei(k) < ei(TileKind::Empty) || ei(k) > ei(TileKind::Lobby))
       return {false, "Tile or type is invalid"};
     const auto old = map[index(p)];
@@ -604,18 +897,37 @@ struct Simulation::Impl {
                     [&](const auto &person) { return same(person.position, p); }))
       return {false, "A person is standing on this tile"};
     for (const auto &room : rooms)
-      if (p.floor == room.floor && p.x >= room.x && p.x < room.x + room.width &&
-          p.y >= room.y && p.y < room.y + room.height)
+      if (insidePrefab(room, p))
         return {false, "Use room commands to alter a room"};
     if (old == k)
       return {true, "Tile unchanged"};
     if (economy.cashCents < 500)
       return {false, "Insufficient cash for construction"};
+    for (const auto &object : construction.objects) {
+      const auto *definition = detail::constructionDefinition(object.typeId);
+      const auto cells = detail::constructionFootprint(object);
+      if (definition &&
+          std::find(cells.begin(), cells.end(), p) != cells.end() &&
+          (definition->support == ConstructionSupport::Wall
+               ? k != TileKind::Wall
+               : !passableKind(k)))
+        return {false, "Remove the furniture on this tile first"};
+    }
+    auto plan = currentPlan();
+    plan.layout.map[static_cast<std::size_t>(index(p))] = k;
+    dropLooseEdges(plan.layout, p);
+    planRooms(plan);
+    checkPlan(plan, false);
+    if (!plan.problem.empty())
+      return {false, plan.problem};
+    if (planned)
+      *planned = std::move(plan);
     return {true, "Tile placement valid"};
   }
 
   [[nodiscard]] CommandResult
-  validateBuildFurnishedRoom(const RoomBlueprint &b) const {
+  validateBuildFurnishedRoom(const RoomBlueprint &b,
+                             LayoutPlan *planned = nullptr) const {
     if (b.width < 3 || b.height < 3 || b.beds < 1 || b.baths < 1 ||
         !std::isfinite(b.nightlyRate) || b.nightlyRate <= 0 ||
         b.nightlyRate > 5000)
@@ -641,7 +953,7 @@ struct Simulation::Impl {
           static_cast<std::int64_t>(room.x) + room.width;
       const auto roomBottom =
           static_cast<std::int64_t>(room.y) + room.height;
-      if (room.floor == b.floor && bounds->left < roomRight &&
+      if (room.prefab && room.floor == b.floor && bounds->left < roomRight &&
           bounds->rightExclusive > room.x && bounds->top < roomBottom &&
           bounds->bottomExclusive > room.y)
         return {false, "Room overlaps another room"};
@@ -657,19 +969,50 @@ struct Simulation::Impl {
       return {false, "Room construction cost exceeds supported range"};
     if (economy.cashCents < *cost)
       return {false, "Insufficient cash for furnished room construction"};
+
+    auto plan = currentPlan();
+    for (int y = bounds->top; y < bounds->bottomExclusive; ++y)
+      for (int x = bounds->left; x < bounds->rightExclusive; ++x) {
+        const Position p{b.floor, x, y};
+        const bool edge = x == bounds->left || x == bounds->rightExclusive - 1 ||
+                          y == bounds->top || y == bounds->bottomExclusive - 1;
+        plan.layout.map[static_cast<std::size_t>(index(p))] =
+            same(p, b.door) ? TileKind::Door
+            : edge          ? TileKind::Wall
+                            : TileKind::Floor;
+      }
+    plan.layout.map[static_cast<std::size_t>(
+        index({b.floor, b.x + 1, b.y + 1}))] = TileKind::Bathroom;
+    Room room;
+    room.name = b.name;
+    room.door = b.door;
+    room.floor = b.floor;
+    room.x = b.x;
+    room.y = b.y;
+    room.width = b.width;
+    room.height = b.height;
+    room.beds = b.beds;
+    room.baths = b.baths;
+    room.capacity = prefabCapacity(b.beds);
+    room.nightlyRateCents =
+        static_cast<std::int64_t>(std::llround(b.nightlyRate * 100));
+    room.nightlyRate = room.nightlyRateCents / 100.0;
+    room.cleanliness = 100;
+    room.condition = 100;
+    plan.rooms.push_back(std::move(room));
+    planRooms(plan);
+    checkPlan(plan, false);
+    if (!plan.problem.empty())
+      return {false, plan.problem};
+    if (planned)
+      *planned = std::move(plan);
     return {true, "Furnished room placement valid"};
   }
 
-  void refreshReachability() {
-    const auto start = entrance();
-    const auto reachable = reachableMask(start);
-    for (auto &r : rooms) {
-      r.reachable = inside(r.door) &&
-                    reachable[static_cast<std::size_t>(index(r.door))] &&
-                    !same(start, r.door);
-      if (!r.closed && r.status == RoomStatus::Incomplete && r.reachable)
-        r.status = RoomStatus::VacantReady;
-    }
+  // Built-in beds are doubles.
+  static int prefabCapacity(int beds) noexcept {
+    return static_cast<int>(
+        std::min<std::int64_t>(std::int64_t{beds} * 2, 1000));
   }
   [[nodiscard]] bool hasActiveTask(TaskKind kind, EntityId target) const {
     return std::any_of(tasks.begin(), tasks.end(), [&](const auto &task) {
@@ -757,9 +1100,16 @@ struct Simulation::Impl {
   }
   ConstructionPreview validateConstruction(const ConstructionCommand &command,
                                              EntityId ignoredJob = 0,
-                                             bool checkCash = true) const {
+                                             bool checkCash = true,
+                                             LayoutPlan *planned = nullptr) const {
     ConstructionPreview result;
-    if (command.placements.empty() && command.removeObjectIds.empty()) {
+    const auto refuse = [&](ConstructionReason reason, std::string message) {
+      result.reason = reason;
+      result.message = std::move(message);
+      return result;
+    };
+    if (command.placements.empty() && command.removeObjectIds.empty() &&
+        command.edges.empty()) {
       result.reason = ConstructionReason::InvalidCommand;
       result.message = "Construction command is empty";
       return result;
@@ -779,10 +1129,58 @@ struct Simulation::Impl {
         result.message = "Construction object does not exist";
         return result;
       }
+      if (const auto *room = roomAt(found->origin);
+          room && !room->prefab && roomInUse(*room))
+        return refuse(ConstructionReason::RoomOccupied,
+                      "Occupied or reserved room cannot be altered");
     }
+
+    auto plan = currentPlan();
+    std::erase_if(plan.objects, [&](const ConstructionObjectView &object) {
+      return removalIds.contains(object.id);
+    });
 
     std::unordered_set<int> commandCells;
     std::int64_t cost = 0;
+    bool edgesChanged = false;
+    for (std::size_t i = 0; i < command.edges.size(); ++i) {
+      const auto &change = command.edges[i];
+      if (ei(change.kind) > ei(EdgeKind::Door) ||
+          std::any_of(command.edges.begin(), command.edges.begin() + i,
+                      [&](const ConstructionEdgeView &earlier) {
+                        return earlier.edge == change.edge;
+                      }))
+        return refuse(ConstructionReason::InvalidCommand,
+                      "Wall or door change is invalid");
+      if (!edges.valid(change.edge))
+        return refuse(ConstructionReason::OutsideProperty,
+                      "Wall or door is outside the property");
+      if (edgeReservedByOtherBuild(change.edge, ignoredJob))
+        return refuse(ConstructionReason::OccupiedFootprint,
+                      "Another build job is working on this wall");
+      if (edges.at(change.edge) == change.kind)
+        continue;
+      const auto [before, after] = tilesBesideEdge(change.edge);
+      const auto built = [&](Position p) {
+        return inside(p) && passableKind(map[index(p)]);
+      };
+      if (!built(before) && !built(after))
+        return refuse(ConstructionReason::InvalidSupport,
+                      "Build floor beside a wall or door first");
+      if (std::any_of(rooms.begin(), rooms.end(), [&](const Room &room) {
+            return insidePrefab(room, before) && insidePrefab(room, after);
+          }))
+        return refuse(ConstructionReason::InvalidSupport,
+                      "Furnished rooms keep their own layout");
+      edgesChanged = true;
+      plan.layout.edges.set(change.edge, change.kind);
+      cost += change.kind == EdgeKind::Wall   ? detail::wallCostCents
+              : change.kind == EdgeKind::Door ? detail::doorCostCents
+                                              : 0;
+    }
+    if (!edgesChanged && command.placements.empty() &&
+        command.removeObjectIds.empty())
+      return refuse(ConstructionReason::InvalidCommand, "Nothing would change");
     for (const auto &placement : command.placements) {
       const auto *definition = detail::constructionDefinition(placement.typeId);
       if (!definition) {
@@ -815,16 +1213,11 @@ struct Simulation::Impl {
           result.message = "Object requires a different structural support";
           return result;
         }
-        for (const auto &room : rooms)
-          if ((room.status == RoomStatus::Occupied ||
-               room.status == RoomStatus::Reserved) &&
-              cell.floor == room.floor && cell.x >= room.x &&
-              cell.x < room.x + room.width && cell.y >= room.y &&
-              cell.y < room.y + room.height) {
-            result.reason = ConstructionReason::RoomOccupied;
-            result.message = "Occupied or reserved room cannot be altered";
-            return result;
-          }
+        if (const auto *room = roomAt(cell);
+            room && (room->status == RoomStatus::Occupied ||
+                     room->status == RoomStatus::Reserved))
+          return refuse(ConstructionReason::RoomOccupied,
+                        "Occupied or reserved room cannot be altered");
         if (objectOccupies(cell, command) ||
             reservedByOtherBuild(cell, ignoredJob) ||
             !commandCells.insert(index(cell)).second) {
@@ -844,12 +1237,13 @@ struct Simulation::Impl {
       if (definition->requiresAccess) {
         bool accessible = false;
         for (const auto cell : footprint) {
-          constexpr std::array<std::array<int, 2>, 4> offsets{{
-              {{1, 0}}, {{-1, 0}}, {{0, 1}}, {{0, -1}}}};
-          for (const auto offset : offsets) {
-            const Position adjacent{cell.floor, cell.x + offset[0],
-                                    cell.y + offset[1]};
-            if (inside(adjacent) && passable(adjacent) &&
+          for (const auto side : {GridSide::East, GridSide::West,
+                                  GridSide::South, GridSide::North}) {
+            const auto adjacent = neighborOnSide(cell, side);
+            // Furniture being removed no longer stands in the way.
+            if (inside(adjacent) && passableKind(map[index(adjacent)]) &&
+                plan.layout.edges.at(edgeForSide(cell, side)) ==
+                    EdgeKind::Open &&
                 !objectOccupies(adjacent, command))
               accessible = true;
           }
@@ -860,6 +1254,7 @@ struct Simulation::Impl {
           return result;
         }
       }
+      plan.objects.push_back(placedObject(placement, *definition));
     }
     result.costCents = cost;
     if (checkCash && economy.cashCents < cost) {
@@ -867,43 +1262,74 @@ struct Simulation::Impl {
       result.message = "Insufficient cash for construction";
       return result;
     }
+    for (const auto &object : plan.objects)
+      for (const auto cell : detail::constructionFootprint(object))
+        for (const auto side : {GridSide::East, GridSide::South}) {
+          const auto next = neighborOnSide(cell, side);
+          if (next.x < object.origin.x + object.width &&
+              next.y < object.origin.y + object.height &&
+              plan.layout.edges.at(edgeForSide(cell, side)) != EdgeKind::Open)
+            return refuse(ConstructionReason::OccupiedFootprint,
+                          "A wall or door would cut through furniture");
+        }
+    refreshObstacles(plan);
+    planRooms(plan);
+    checkPlan(plan, true);
+    if (!plan.problem.empty())
+      return refuse(plan.reason, plan.problem);
+    if (planned)
+      *planned = std::move(plan);
     result.valid = true;
     result.reason = ConstructionReason::None;
     result.message = "Construction placement is valid";
     return result;
   }
+  static ConstructionObjectView
+  placedObject(const ConstructionPlacement &placement,
+               const detail::ConstructionDefinition &definition) {
+    const int rotation =
+        detail::normalizedQuarterTurns(placement.rotationQuarterTurns);
+    ConstructionObjectView object;
+    object.typeId = placement.typeId;
+    object.origin = placement.origin;
+    object.rotationQuarterTurns = rotation;
+    object.width = rotation % 2 == 0 ? definition.width : definition.height;
+    object.height = rotation % 2 == 0 ? definition.height : definition.width;
+    object.blocksMovement = definition.blocksMovement;
+    return object;
+  }
+  bool edgeReservedByOtherBuild(GridEdge edge, EntityId ignoredJob) const {
+    return std::any_of(
+        construction.buildJobs.begin(), construction.buildJobs.end(),
+        [&](const BuildJobSnapshot &job) {
+          return job.id != ignoredJob &&
+                 job.state != BuildJobState::Completed &&
+                 job.state != BuildJobState::Cancelled &&
+                 std::any_of(job.construction.edges.begin(),
+                             job.construction.edges.end(),
+                             [&](const ConstructionEdgeView &change) {
+                               return change.edge == edge;
+                             });
+        });
+  }
   ConstructionResult commitConstruction(const ConstructionCommand &command,
                                         bool chargeCash,
                                         EntityId ignoredJob = 0) {
-    const auto preview = validateConstruction(command, ignoredJob, chargeCash);
+    LayoutPlan plan;
+    const auto preview =
+        validateConstruction(command, ignoredJob, chargeCash, &plan);
     if (!preview.valid)
       return {false, preview.reason, preview.costCents, preview.message, {}};
-    for (const auto id : command.removeObjectIds)
-      construction.objects.erase(
-          std::remove_if(construction.objects.begin(), construction.objects.end(),
-                         [&](const ConstructionObjectView &object) {
-                           return object.id == id;
-                         }),
-          construction.objects.end());
     ConstructionResult result;
     result.ok = true;
     result.costCents = preview.costCents;
     result.message = "Construction committed";
-    for (const auto &placement : command.placements) {
-      const auto *definition = detail::constructionDefinition(placement.typeId);
-      const int rotation =
-          detail::normalizedQuarterTurns(placement.rotationQuarterTurns);
-      ConstructionObjectView object;
-      object.id = nextId++;
-      object.typeId = placement.typeId;
-      object.origin = placement.origin;
-      object.rotationQuarterTurns = rotation;
-      object.width = rotation % 2 == 0 ? definition->width : definition->height;
-      object.height = rotation % 2 == 0 ? definition->height : definition->width;
-      object.blocksMovement = definition->blocksMovement;
-      construction.objects.push_back(object);
-      result.objectIds.push_back(object.id);
-    }
+    for (auto &object : plan.objects)
+      if (object.id == 0) {
+        object.id = nextId++;
+        result.objectIds.push_back(object.id);
+      }
+    commitLayout(std::move(plan));
     if (chargeCash) {
       economy.cashCents -= preview.costCents;
       economy.constructionCostCents += preview.costCents;
@@ -1028,10 +1454,18 @@ struct Simulation::Impl {
       const auto cells = detail::constructionFootprint(placement, *definition);
       footprint.insert(footprint.end(), cells.begin(), cells.end());
     }
-    if (footprint.empty())
-      return entrance();
-
     Position best{-1, -1, -1};
+    if (footprint.empty()) {
+      // Walls and doors are worked on from whichever side staff can reach.
+      const auto reached = reachableFrom(entrance());
+      for (const auto &change : job.construction.edges) {
+        const auto [before, after] = tilesBesideEdge(change.edge);
+        for (const auto side : {before, after})
+          if (inside(side) && reached[static_cast<std::size_t>(index(side))])
+            return side;
+      }
+      return job.construction.edges.empty() ? entrance() : best;
+    }
     constexpr std::array<std::array<int, 2>, 4> offsets{{
         {{1, 0}}, {{-1, 0}}, {{0, 1}}, {{0, -1}}}};
     for (const auto cell : footprint)
@@ -1079,8 +1513,13 @@ struct Simulation::Impl {
     job.taskId = createTask(TaskKind::Build, job.id, target, job.workSeconds);
   }
   void refreshBuildJobs() {
-    for (auto &job : construction.buildJobs)
+    for (auto &job : construction.buildJobs) {
       tryReserveBuildMaterials(job);
+      // Finished work that was only waiting for somebody to step aside.
+      if (job.state == BuildJobState::Blocked && job.materialsConsumed &&
+          elapsed % 60 == 0)
+        finishBuildJob(job);
+    }
   }
   void markBuildStarted(Task &task) {
     if (task.kind != TaskKind::Build)
@@ -1096,16 +1535,18 @@ struct Simulation::Impl {
   }
   void completeBuildJob(Task &task) {
     auto *job = getBuildJobForTask(task.id);
-    if (!job)
-      return;
-    const auto result = commitConstruction(job->construction, false, job->id);
+    if (job)
+      finishBuildJob(*job);
+  }
+  void finishBuildJob(BuildJobSnapshot &job) {
+    const auto result = commitConstruction(job.construction, false, job.id);
     if (!result.ok) {
-      job->state = BuildJobState::Blocked;
-      job->blockedReason = result.message;
+      job.state = BuildJobState::Blocked;
+      job.blockedReason = result.message;
       return;
     }
-    job->state = BuildJobState::Completed;
-    job->blockedReason.clear();
+    job.state = BuildJobState::Completed;
+    job.blockedReason.clear();
   }
 
   void hourlyBookings(int day, int hour) {
@@ -1222,7 +1663,7 @@ struct Simulation::Impl {
       z.partySize = detail::partySizeFor(
           z.profile.archetype,
           mixedSeed(seed, bookingOrdinal, 0, 0, 0x5041525459ULL),
-          roomCapacity(*r));
+          r->capacity);
       z.roomId = r->id;
       z.arrivalDay = arrivalDay;
       const std::uint64_t stayRandom =
@@ -1288,7 +1729,6 @@ struct Simulation::Impl {
       room.status = RoomStatus::VacantDirty;
     }
   }
-  static int roomCapacity(const Room &room) noexcept { return room.beds * 2; }
   Person *partyLeader(EntityId reservationId) {
     for (auto &person : people)
       if (person.kind == PersonKind::Guest && person.partyIndex == 0 &&
@@ -1496,7 +1936,7 @@ struct Simulation::Impl {
       if (room.status == RoomStatus::VacantReady && !room.closed &&
           room.reachable && room.reservationId == 0 &&
           room.nightlyRateCents > currentRate &&
-          roomCapacity(room) >= reservation.partySize &&
+          room.capacity >= reservation.partySize &&
           (!best || room.nightlyRateCents < best->nightlyRateCents ||
            (room.nightlyRateCents == best->nightlyRateCents &&
             room.id < best->id)))
@@ -2408,7 +2848,11 @@ struct Simulation::Impl {
         if (p.kind != PersonKind::Guest)
           postAccruedWage(p);
       const auto util =
-          static_cast<std::int64_t>(rooms.size()) * utilityPerRoomDayCents;
+          std::count_if(rooms.begin(), rooms.end(),
+                        [](const Room &room) {
+                          return room.prefab || room.beds > 0;
+                        }) *
+          static_cast<std::int64_t>(utilityPerRoomDayCents);
       economy.utilityCostCents += util;
       economy.cashCents -= util;
       economy.distressed = economy.cashCents < 0;
@@ -2441,6 +2885,8 @@ Simulation::Simulation(std::uint64_t seed, int w, int h, int f)
   impl_->height = h;
   impl_->floors = f;
   impl_->map.assign(*tileCount, TileKind::Empty);
+  impl_->obstacles.assign(*tileCount, 0);
+  impl_->edges = EdgeMap(w, h, f);
   impl_->economy.reputation = 70;
   impl_->economy.stars = 1;
 }
@@ -2504,71 +2950,31 @@ Simulation::previewBuildFurnishedRoom(const RoomBlueprint &b) const {
 }
 
 CommandResult Simulation::buildTile(Position p, TileKind k) {
-  const auto validation = impl_->validateBuildTile(p, k);
+  Impl::LayoutPlan plan;
+  const auto validation = impl_->validateBuildTile(p, k, &plan);
   if (!validation.ok)
     return validation;
   if (impl_->map[impl_->index(p)] == k)
     return validation;
-  impl_->map[impl_->index(p)] = k;
-  impl_->invalidateTopologyCaches();
+  impl_->commitLayout(std::move(plan));
   impl_->economy.cashCents -= 500;
   impl_->economy.constructionCostCents += 500;
-  impl_->refreshReachability();
   return {true, "Tile built"};
 }
 CommandResult Simulation::buildFurnishedRoom(const RoomBlueprint &b) {
-  const auto validation = impl_->validateBuildFurnishedRoom(b);
+  Impl::LayoutPlan plan;
+  const auto validation = impl_->validateBuildFurnishedRoom(b, &plan);
   if (!validation.ok)
     return validation;
-  const auto bounds =
-      impl_->roomFootprintBounds(b.floor, b.x, b.y, b.width, b.height);
-  const auto cost = impl_->furnishedRoomCost(b.width, b.height);
-  if (!bounds || !cost)
-    return {false, "Room construction parameters exceed supported range"};
-  for (int y = bounds->top; y < bounds->bottomExclusive; ++y)
-    for (int x = bounds->left; x < bounds->rightExclusive; ++x) {
-      Position p{b.floor, x, y};
-      const bool edge = x == bounds->left ||
-                        x == bounds->rightExclusive - 1 ||
-                        y == bounds->top ||
-                        y == bounds->bottomExclusive - 1;
-      impl_->map[impl_->index(p)] = same(p, b.door) ? TileKind::Door
-                                    : edge          ? TileKind::Wall
-                                                    : TileKind::Floor;
-    }
-  impl_->map[impl_->index({b.floor, b.x + 1, b.y + 1})] = TileKind::Bathroom;
-  impl_->invalidateTopologyCaches();
-  Room r;
-  r.id = impl_->nextId++;
-  r.name = b.name;
-  r.door = b.door;
-  r.floor = b.floor;
-  r.x = b.x;
-  r.y = b.y;
-  r.width = b.width;
-  r.height = b.height;
-  r.beds = b.beds;
-  r.baths = b.baths;
-  r.nightlyRateCents =
-      static_cast<std::int64_t>(std::llround(b.nightlyRate * 100));
-  r.nightlyRate = r.nightlyRateCents / 100.0;
-  r.cleanliness = 100;
-  r.condition = 100;
-  r.reachable = !impl_->path(impl_->entrance(), b.door).empty();
-  r.status = r.reachable ? RoomStatus::VacantReady : RoomStatus::Incomplete;
-  impl_->rooms.push_back(r);
-  impl_->roomIndex[r.id] = impl_->rooms.size() - 1;
-  impl_->services.registerRoom(
-      r.id, r.status == RoomStatus::VacantReady ? ServiceRoomStatus::Ready
-                                                 : ServiceRoomStatus::Blocked);
-  impl_->services.registerAsset(
-      r.id, std::clamp(static_cast<int>(std::llround(r.condition * 100.0)), 0, 10000));
-  impl_->economy.cashCents -= *cost;
-  impl_->economy.constructionCostCents += *cost;
+  const auto cost = *impl_->furnishedRoomCost(b.width, b.height);
+  impl_->commitLayout(std::move(plan));
+  const auto &room = *impl_->roomAt(b.door);
+  impl_->economy.cashCents -= cost;
+  impl_->economy.constructionCostCents += cost;
   return {true,
-          r.reachable ? "Furnished room opened"
-                      : "Room built but lacks an entrance route",
-          r.id};
+          room.reachable ? "Furnished room opened"
+                         : "Room built but lacks an entrance route",
+          room.id};
 }
 CommandResult Simulation::hireStaff(const StaffHire &h) {
   if (!impl_->has(TileKind::Entrance))
@@ -2950,6 +3356,8 @@ CommandResult Simulation::requestClean(EntityId id) {
   if (!r || r->reservationId != 0 || r->status == RoomStatus::Occupied ||
       r->status == RoomStatus::OutOfOrder || r->condition < 40)
     return {false, "Occupied, reserved, or closed room cannot be cleaned"};
+  if (!r->diagnostics.empty())
+    return {false, "Finish building this room first"};
   if (!impl_->createRoomTask(TaskKind::Turnover, id, r->door,
                              impl_->turnoverWork))
     return {false, "Housekeeping service could not accept the room turn"};
@@ -2960,6 +3368,8 @@ CommandResult Simulation::requestRepair(EntityId id) {
   auto *r = impl_->getRoom(id);
   if (!r || r->status == RoomStatus::Occupied || r->reservationId != 0)
     return {false, "Occupied or reserved room cannot be repaired"};
+  if (!r->diagnostics.empty())
+    return {false, "Finish building this room first"};
   if (std::any_of(impl_->tasks.begin(), impl_->tasks.end(), [&](auto &task) {
         return task.targetId == id && task.status != TaskStatus::Completed;
       }))
@@ -2991,8 +3401,9 @@ CommandResult Simulation::closeRoom(EntityId id, bool closed) {
   }
   r->closed = closed;
   r->status = closed ? RoomStatus::OutOfOrder
-                     : (r->cleanliness >= 70 ? RoomStatus::VacantReady
-                                             : RoomStatus::VacantDirty);
+             : !r->diagnostics.empty() ? RoomStatus::Incomplete
+             : r->cleanliness >= 70    ? RoomStatus::VacantReady
+                                       : RoomStatus::VacantDirty;
   return {true, closed ? "Room closed" : "Room reopened", id};
 }
 CommandResult Simulation::removeRoom(EntityId id) {
@@ -3001,20 +3412,33 @@ CommandResult Simulation::removeRoom(EntityId id) {
   if (it == impl_->rooms.end() || it->status == RoomStatus::Occupied ||
       it->reservationId)
     return {false, "Room is occupied or reserved"};
+  if (!it->prefab)
+    return {false, "Take down the walls or doors around this room instead"};
   if (std::any_of(impl_->tasks.begin(), impl_->tasks.end(), [&](auto &task) {
         return task.targetId == id && task.status != TaskStatus::Completed;
       }))
     return {false, "Complete room service before demolition"};
-  if (!impl_->services.retireRoomAndAsset(id))
-    return {false, "Complete housekeeping or engineering work before demolition"};
+  auto plan = impl_->currentPlan();
+  std::erase_if(plan.objects, [&](const ConstructionObjectView &object) {
+    return Impl::insidePrefab(*it, object.origin);
+  });
+  Impl::refreshObstacles(plan);
   for (int y = it->y; y < it->y + it->height; ++y)
     for (int x = it->x; x < it->x + it->width; ++x)
-      impl_->map[impl_->index({it->floor, x, y})] = TileKind::Empty;
-  impl_->removeRoomSystems(id);
-  impl_->rooms.erase(it);
-  impl_->rebuildRoomIndex();
-  impl_->invalidateTopologyCaches();
-  impl_->refreshReachability();
+      plan.layout.map[impl_->index({it->floor, x, y})] = TileKind::Empty;
+  for (int y = it->y; y < it->y + it->height; ++y)
+    for (int x = it->x; x < it->x + it->width; ++x)
+      Impl::dropLooseEdges(plan.layout, {it->floor, x, y});
+  std::erase_if(plan.rooms, [&](const Room &room) { return room.id == id; });
+  impl_->planRooms(plan);
+  plan.removed.push_back(id);
+  impl_->checkPlan(plan, false);
+  if (!plan.problem.empty())
+    return {false,
+            plan.reason == ConstructionReason::ActiveDependency
+                ? "Complete housekeeping or engineering work before demolition"
+                : plan.problem};
+  impl_->commitLayout(std::move(plan));
   return {true, "Room removed", id};
 }
 CommandResult Simulation::orderSupplies(const SupplyOrder &o) {
@@ -3292,7 +3716,9 @@ Simulation::addConstructionMaterials(const ConstructionMaterials &materials) {
   return {true, "Construction materials stocked"};
 }
 ConstructionSnapshot Simulation::constructionSnapshot() const {
-  return impl_->construction;
+  auto snapshot = impl_->construction;
+  snapshot.edges = impl_->edges.all();
+  return snapshot;
 }
 
 CommandResult Simulation::setRoomUtility(EntityId roomId, UtilityKind kind,
@@ -3565,7 +3991,7 @@ TaskId Simulation::requestRoomTurn(RoomId roomId) {
   if (!room || room->reservationId != 0 ||
       room->status == RoomStatus::Occupied ||
       room->status == RoomStatus::OutOfOrder || room->closed ||
-      room->condition < 40)
+      room->condition < 40 || !room->diagnostics.empty())
     return 0;
   if (!impl_->createRoomTask(TaskKind::Turnover, roomId, room->door,
                              impl_->turnoverWork))
@@ -3974,6 +4400,29 @@ std::string Simulation::save() const {
       stays << person.id << ' ' << person.partyIndex << '\n';
   const auto stayState = stays.str();
   o << "GUEST_STAYS " << stayState.size() << '\n' << stayState << '\n';
+
+  std::ostringstream topology;
+  const auto writeEdges = [&](const std::vector<ConstructionEdgeView> &edges) {
+    topology << edges.size();
+    for (const auto &[edge, kind] : edges)
+      topology << ' ' << edge.floor << ' ' << edge.x << ' ' << edge.y << ' '
+               << ei(edge.axis) << ' ' << ei(kind);
+    topology << '\n';
+  };
+  writeEdges(impl_->edges.all());
+  for (const auto &job : impl_->construction.buildJobs)
+    writeEdges(job.construction.edges);
+  // One tile names an enclosed room; the rest follows from the walls.
+  topology << std::count_if(impl_->rooms.begin(), impl_->rooms.end(),
+                            [](const Room &room) { return !room.prefab; })
+           << '\n';
+  for (const auto &room : impl_->rooms)
+    if (!room.prefab)
+      topology << room.id << ' ' << room.tiles.front().x << ' '
+               << room.tiles.front().y << '\n';
+  const auto topologyState = topology.str();
+  o << "ROOM_TOPOLOGY " << topologyState.size() << '\n'
+    << topologyState << '\n';
   return o.str();
 }
 namespace {
@@ -3994,6 +4443,20 @@ std::string readSaveSection(std::istream &in, std::string_view expected) {
 } // namespace
 
 Simulation Simulation::load(std::string_view data) {
+  try {
+    return loadSave(data);
+  } catch (const std::invalid_argument &error) {
+    // Two unmerged test builds wrote their own layouts under these numbers.
+    if (data.starts_with("HHGS 10 ") || data.starts_with("HHGS 11 "))
+      throw std::invalid_argument(
+          std::string(error.what()) +
+          " (saves from the guest and construction test builds cannot be "
+          "opened)");
+    throw;
+  }
+}
+
+Simulation Simulation::loadSave(std::string_view data) {
   if (data.size() > 64 * 1024 * 1024)
     throw std::invalid_argument("simulation save too large");
   std::istringstream i{std::string(data)};
@@ -4078,7 +4541,8 @@ Simulation Simulation::load(std::string_view data) {
     }
     r.nightlyRate = r.nightlyRateCents / 100.0;
     if (st < ei(RoomStatus::Incomplete) || st > ei(RoomStatus::OutOfOrder) ||
-        r.width < 3 || r.height < 3 || !d.inside(r.door) ||
+        r.width < 1 || r.height < 1 || r.beds < 0 || r.baths < 0 ||
+        !d.inside(r.door) ||
         !d.roomFootprintBounds(r.floor, r.x, r.y, r.width, r.height) ||
         !std::isfinite(r.cleanliness) || !std::isfinite(r.condition) ||
         r.nightlyRateCents <= 0 || r.nightlyRateCents > 500000)
@@ -4834,6 +5298,61 @@ Simulation Simulation::load(std::string_view data) {
       throw std::invalid_argument("unexpected saved stay data");
   }
 
+  if (version >= 14) {
+    std::istringstream topology{readSaveSection(i, "ROOM_TOPOLOGY")};
+    const auto readEdges = [&] {
+      std::size_t count{};
+      topology >> count;
+      if (!topology || count > 1000000)
+        throw std::invalid_argument("invalid saved wall count");
+      std::vector<ConstructionEdgeView> edges(count);
+      for (auto &[edge, kind] : edges) {
+        int axis{}, edgeKind{};
+        topology >> edge.floor >> edge.x >> edge.y >> axis >> edgeKind;
+        edge.axis = static_cast<EdgeAxis>(axis);
+        if (!topology || edgeKind < ei(EdgeKind::Open) ||
+            edgeKind > ei(EdgeKind::Door) || !d.edges.valid(edge))
+          throw std::invalid_argument("invalid saved wall");
+        kind = static_cast<EdgeKind>(edgeKind);
+      }
+      return edges;
+    };
+    for (const auto &[edge, kind] : readEdges()) {
+      if (kind == EdgeKind::Open || d.edges.at(edge) != EdgeKind::Open)
+        throw std::invalid_argument("invalid saved wall");
+      d.edges.set(edge, kind);
+    }
+    for (auto &job : d.construction.buildJobs)
+      job.construction.edges = readEdges();
+    std::size_t count{};
+    topology >> count;
+    if (!topology || count > d.rooms.size())
+      throw std::invalid_argument("invalid saved enclosed-room count");
+    for (std::size_t index = 0; index < count; ++index) {
+      EntityId id{};
+      Position tile;
+      topology >> id >> tile.x >> tile.y;
+      const auto room =
+          std::find_if(d.rooms.begin(), d.rooms.end(),
+                       [&](const Room &candidate) { return candidate.id == id; });
+      if (!topology || room == d.rooms.end() || !room->prefab)
+        throw std::invalid_argument("invalid saved enclosed room");
+      tile.floor = room->floor;
+      if (!d.inside(tile))
+        throw std::invalid_argument("invalid saved enclosed room");
+      room->prefab = false;
+      room->tiles = {tile};
+    }
+    topology >> std::ws;
+    if (!topology.eof())
+      throw std::invalid_argument("unexpected saved wall data");
+  } else {
+    // Furniture never got in the way before version 14, so people may be
+    // standing inside it. Leave those layouts working as they did.
+    for (auto &object : d.construction.objects)
+      object.blocksMovement = false;
+  }
+
   if (!i)
     throw std::invalid_argument("corrupt simulation save");
   i >> std::ws;
@@ -4850,32 +5369,67 @@ Simulation Simulation::load(std::string_view data) {
   std::unordered_map<EntityId, const Reservation *> reservationById;
   std::unordered_map<EntityId, const Task *> taskById;
 
+  for (const auto &object : d.construction.objects)
+    for (const auto cell : detail::constructionFootprint(object))
+      if (!d.inside(cell))
+        throw std::invalid_argument("saved furniture is outside the property");
+  for (auto &room : d.rooms)
+    if (room.prefab) {
+      if (room.width < 3 || room.height < 3)
+        throw std::invalid_argument("invalid saved room");
+      room.capacity = Impl::prefabCapacity(room.beds);
+    }
+  if (version >= 14) {
+    // Enclosed rooms are worked out again from the walls and must come out
+    // exactly as they were saved.
+    auto plan = d.currentPlan();
+    Impl::refreshObstacles(plan);
+    d.planRooms(plan);
+    if (!plan.removed.empty() || plan.rooms.size() != d.rooms.size())
+      throw std::invalid_argument("saved rooms do not match the walls");
+    for (std::size_t index = 0; index < d.rooms.size(); ++index) {
+      const auto &saved = d.rooms[index];
+      const auto &found = plan.rooms[index];
+      if (saved.id != found.id || saved.status != found.status ||
+          !same(saved.door, found.door) || saved.x != found.x ||
+          saved.y != found.y || saved.width != found.width ||
+          saved.height != found.height || saved.beds != found.beds ||
+          saved.baths != found.baths || saved.reachable != found.reachable)
+        throw std::invalid_argument("saved rooms do not match the walls");
+    }
+    d.obstacles = std::move(plan.layout.obstacles);
+    d.rooms = std::move(plan.rooms);
+  }
+
   const auto entrance = d.entrance();
-  const auto reachable = d.reachableMask(entrance);
+  const auto reachable = d.reachableFrom(entrance);
   std::vector<bool> claimedRoomTiles(d.map.size(), false);
   for (const auto &room : d.rooms) {
     addEntityId(room.id);
     roomById.emplace(room.id, &room);
     if (room.floor != room.door.floor ||
-        d.map[d.index(room.door)] != TileKind::Door || room.cleanliness < 0 ||
+        (room.prefab && d.map[d.index(room.door)] != TileKind::Door) ||
+        room.cleanliness < 0 ||
         room.cleanliness > 100 || room.condition < 0 || room.condition > 100 ||
         (room.closed && room.status != RoomStatus::OutOfOrder))
       throw std::invalid_argument("invalid saved room state");
 
-    const auto bounds =
-        d.roomFootprintBounds(room.floor, room.x, room.y, room.width, room.height);
-    if (!bounds)
-      throw std::invalid_argument("invalid saved room footprint");
-    for (int y = bounds->top; y < bounds->bottomExclusive; ++y)
-      for (int x = bounds->left; x < bounds->rightExclusive; ++x) {
-        const auto tileIndex =
-            static_cast<std::size_t>(d.index({room.floor, x, y}));
-        if (claimedRoomTiles[tileIndex])
-          throw std::invalid_argument("overlapping saved room footprints");
-        if (d.map[tileIndex] == TileKind::Empty)
-          throw std::invalid_argument("saved room footprint contains empty tile");
-        claimedRoomTiles[tileIndex] = true;
-      }
+    if (room.prefab) {
+      const auto bounds =
+          d.roomFootprintBounds(room.floor, room.x, room.y, room.width, room.height);
+      if (!bounds)
+        throw std::invalid_argument("invalid saved room footprint");
+      for (int y = bounds->top; y < bounds->bottomExclusive; ++y)
+        for (int x = bounds->left; x < bounds->rightExclusive; ++x) {
+          const auto tileIndex =
+              static_cast<std::size_t>(d.index({room.floor, x, y}));
+          if (claimedRoomTiles[tileIndex])
+            throw std::invalid_argument("overlapping saved room footprints");
+          if (d.map[tileIndex] == TileKind::Empty)
+            throw std::invalid_argument("saved room footprint contains empty tile");
+          claimedRoomTiles[tileIndex] = true;
+        }
+    }
 
     const bool actualReachable =
         d.inside(room.door) &&
@@ -4945,7 +5499,8 @@ Simulation Simulation::load(std::string_view data) {
          guestsByReservation[reservation.id] > reservation.partySize))
       throw std::invalid_argument("invalid saved reservation references");
     if (!reservation.checkoutStarted && !reservation.completed &&
-        room->second->reservationId != reservation.id)
+        (room->second->reservationId != reservation.id ||
+         (version >= 14 && reservation.partySize > room->second->capacity)))
       throw std::invalid_argument("invalid saved room assignment");
   }
   for (const auto &room : d.rooms) {
@@ -4987,6 +5542,13 @@ Simulation Simulation::load(std::string_view data) {
       throw std::invalid_argument("invalid saved review reference");
   }
   d.rebuildEntityIndexes();
+  if (version < 14) {
+    // Older hotels may already have closed-off areas. They become rooms the
+    // player can finish.
+    auto plan = d.currentPlan();
+    d.planRooms(plan);
+    d.commitLayout(std::move(plan));
+  }
   d.compactTransientState();
   return s;
 }

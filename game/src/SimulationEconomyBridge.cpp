@@ -208,6 +208,18 @@ void SimulationEconomyBridge::recordDayBoundary(const SimulationView &current) {
 CommandResult SimulationEconomyBridge::buildTile(Position position, TileKind kind) {
   const auto result = simulation_.buildTile(position, kind);
   reconcile(result.id, "build tile");
+  if (result.ok)
+    synchronizeCapacity();
+  return result;
+}
+
+ConstructionResult SimulationEconomyBridge::executeConstruction(
+    const ConstructionCommand &command) {
+  const auto result = simulation_.executeConstruction(command);
+  reconcile(result.objectIds.empty() ? 0 : result.objectIds.front(),
+            "construction");
+  if (result.ok)
+    synchronizeCapacity();
   return result;
 }
 

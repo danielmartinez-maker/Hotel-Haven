@@ -1,5 +1,6 @@
 #pragma once
 
+#include "hh/game/Construction.h"
 #include "hh/game/EconomyRuntime.h"
 #include "hh/game/Simulation.h"
 #include <cstdint>
@@ -21,6 +22,7 @@ public:
 
   CommandResult buildTile(Position position, TileKind kind);
   CommandResult buildFurnishedRoom(const RoomBlueprint &blueprint);
+  ConstructionResult executeConstruction(const ConstructionCommand &command);
   CommandResult hireStaff(const StaffHire &hire);
   [[nodiscard]] std::vector<Applicant> applicants() const;
   HireResult hireApplicant(ApplicantId applicantId);
