@@ -2,14 +2,17 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <map>
-#include <tuple>
 namespace hh::client {
 using namespace hh::renderer;
 using namespace hh::game;
 namespace {
-const Color wood{.52f, .32f, .19f, 1}, cream{.93f, .88f, .74f, 1},
-    teal{.16f, .47f, .43f, 1}, gold{.83f, .62f, .30f, 1};
+const Color wood{.55f, .34f, .20f, 1}, cream{.93f, .88f, .76f, 1},
+    teal{.13f, .50f, .47f, 1}, gold{.90f, .68f, .30f, 1},
+    plaster{.94f, .90f, .81f, 1}, skirting{.60f, .40f, .26f, 1},
+    lampShade{1.f, .90f, .62f, 1}, porcelain{.94f, .95f, .93f, 1};
+constexpr float pi = 3.14159265f;
 
 void box(RenderScene &s, int floor, float x, float z, float y, float w, float d,
          float h, Color c, RenderCategory category = RenderCategory::Object) {
@@ -109,24 +112,44 @@ void plant(RenderScene &s, int f, float x, float z,
   box(s, f, x + .1f, z, .96f, .45f, .48f, .4f, {.31f, .51f, .29f, 1});
 }
 
-void bed(RenderScene &s, int f, float x, float z, const WorldAssetSet *assets) {
+void lamp(RenderScene &s, int f, float x, float z, float y,
+          const WorldAssetSet *assets) {
+  if (assets && fittedMesh(s, f, x, z, y + .22f, .34f, .34f, .44f,
+                           assets->bedsideLamp))
+    return;
+  box(s, f, x, z, y + .03f, .20f, .20f, .06f, gold);
+  box(s, f, x, z, y + .15f, .05f, .05f, .20f, gold);
+  box(s, f, x, z, y + .34f, .32f, .32f, .22f, lampShade);
+}
+
+// Head against the wall at the low-z side.
+void bed(RenderScene &s, int f, float x, float z, Color cover,
+         const WorldAssetSet *assets, std::size_t variant) {
+  std::optional<WorldAssetVisual> look;
+  if (assets) {
+    variant %= assets->bedVariants.size() + 1;
+    look = variant == 0 ? assets->guestBed
+                        : std::optional(assets->bedVariants[variant - 1]);
+  }
+  // Cooked meshes have their back at high z, so the bed is turned around.
   const bool assetBed =
-      assets && fittedMesh(s, f, x, z, .58f, 1.62f, 2.10f, 1.16f,
-                           assets->guestBed);
+      fittedMesh(s, f, x, z, .58f, 1.62f, 2.10f, 1.16f, look, {1, 1, 1, 1},
+                 RenderCategory::Object, pi);
   if (!assetBed) {
     box(s, f, x, z, .28f, 1.5f, 2.1f, .38f, wood);
     box(s, f, x, z, .52f, 1.46f, 2.0f, .23f, cream);
-    box(s, f, x, z + .3f, .65f, 1.48f, 1.35f, .12f, teal);
     box(s, f, x, z - .72f, .72f, 1.24f, .42f, .17f,
         {.99f, .97f, .88f, 1});
     box(s, f, x, z - 1.05f, .67f, 1.62f, .13f, 1.0f, wood);
+    box(s, f, x, z + .56f, .50f, 1.66f, .84f, .34f, cover);
   }
   const bool assetNightstand =
-      assets && fittedMesh(s, f, x + 1.10f, z - .65f, .40f, .50f, .52f, .80f,
-                           assets->nightstand);
+      assets && fittedMesh(s, f, x + 1.16f, z - .72f, .29f, .50f, .46f, .58f,
+                           assets->nightstand, {1, 1, 1, 1},
+                           RenderCategory::Object, pi);
   if (!assetNightstand)
-    box(s, f, x + 1.10f, z - .65f, .40f, .50f, .52f, .8f, wood);
-  box(s, f, x + 1.10f, z - .65f, .98f, .32f, .32f, .28f, gold);
+    box(s, f, x + 1.16f, z - .72f, .29f, .50f, .46f, .58f, wood);
+  lamp(s, f, x + 1.16f, z - .72f, .58f, assets);
 }
 
 // Places parts of one piece of furniture relative to its centre, turned
@@ -148,16 +171,18 @@ struct Fixture {
   }
   bool mesh(float y, float w, float d, float h,
             const std::optional<WorldAssetVisual> WorldAssetSet::*visual,
-            Color tint = {1, 1, 1, 1}) const {
-    return assets && fittedMesh(scene, floor, x, z, y, w, d, h,
-                                assets->*visual, tint, category, yaw());
+            Color tint = {1, 1, 1, 1}, float dz = 0) const {
+    const auto at = rotateY({0, 0, dz}, yaw());
+    // Parts have their back at low z; cooked meshes have it at high z.
+    return assets && fittedMesh(scene, floor, x + at.x, z + at.z, y, w, d, h,
+                                assets->*visual, tint, category, yaw() + pi);
   }
   [[nodiscard]] float yaw() const {
-    return -1.5707963f * static_cast<float>(turns);
+    return -.5f * pi * static_cast<float>(turns);
   }
 };
 
-constexpr Color porcelain{.94f, .95f, .93f, 1}, steel{.62f, .67f, .69f, 1},
+constexpr Color steel{.62f, .67f, .69f, 1},
     glass{.63f, .79f, .77f, .55f};
 
 void furniture(RenderScene &s, const ConstructionObjectView &object,
@@ -181,6 +206,9 @@ void furniture(RenderScene &s, const ConstructionObjectView &object,
     if (type == "double_bed" &&
         bedding.mesh(.58f, w, 1.9f, 1.16f, &WorldAssetSet::guestBed))
       return;
+    if (type != "double_bed" &&
+        bedding.mesh(.55f, .92f, 1.9f, 1.10f, &WorldAssetSet::singleBed))
+      return;
     bedding.part(0, .02f, .22f, w, 1.86f, .34f, wood);
     bedding.part(0, .04f, .48f, w - .06f, 1.80f, .20f, cream);
     bedding.part(0, .35f, .59f, w - .02f, 1.15f, .10f, teal);
@@ -190,9 +218,10 @@ void furniture(RenderScene &s, const ConstructionObjectView &object,
     if (!f.mesh(.32f, .6f, .6f, .64f, &WorldAssetSet::nightstand))
       f.part(0, 0, .32f, .6f, .6f, .64f, wood);
   } else if (type == "toilet") {
-    if (!f.mesh(.32f, .52f, .72f, .6f, &WorldAssetSet::bathroomToilet))
+    if (!f.mesh(.42f, .56f, .74f, .84f, &WorldAssetSet::bathroomToilet)) {
       f.part(0, .08f, .24f, .46f, .56f, .42f, porcelain);
-    f.part(0, -.34f, .62f, .5f, .2f, .5f, porcelain);
+      f.part(0, -.34f, .62f, .5f, .2f, .5f, porcelain);
+    }
   } else if (type == "sink") {
     if (!f.mesh(.59f, .8f, .6f, 1.18f, &WorldAssetSet::bathroomVanity)) {
       f.part(0, -.1f, .42f, .7f, .5f, .84f, wood);
@@ -205,10 +234,14 @@ void furniture(RenderScene &s, const ConstructionObjectView &object,
     f.part(0, -.42f, 1.1f, .06f, .06f, 2.f, steel);
     f.part(0, -.30f, 2.05f, .26f, .26f, .06f, steel);
   } else if (type == "bath") {
+    if (f.mesh(.38f, 1.8f, .84f, .76f, &WorldAssetSet::bathtub))
+      return;
     f.part(0, 0, .30f, 1.8f, .84f, .5f, porcelain);
     f.part(0, 0, .56f, 1.56f, .62f, .04f, {.55f, .78f, .84f, 1});
     f.part(-.82f, 0, .72f, .06f, .10f, .3f, steel);
   } else if (type == "light") {
+    if (f.mesh(.86f, .52f, .52f, 1.72f, &WorldAssetSet::floorLamp))
+      return;
     f.part(0, 0, .05f, .32f, .32f, .06f, steel);
     f.part(0, 0, .75f, .05f, .05f, 1.4f, steel);
     f.part(0, 0, 1.5f, .40f, .40f, .32f, gold);
@@ -219,18 +252,34 @@ void furniture(RenderScene &s, const ConstructionObjectView &object,
       f.part(.75f, 0, .38f, .10f, .6f, .70f, wood);
     }
   } else if (type == "chair") {
+    if (f.mesh(.54f, .54f, .56f, 1.08f, &WorldAssetSet::chair))
+      return;
     f.part(0, 0, .25f, .48f, .48f, .46f, teal);
     f.part(0, -.22f, .70f, .48f, .08f, .5f, teal);
   } else if (type == "plant") {
     plant(s, f.floor, f.x, f.z, assets);
   } else if (type.ends_with("_elevator")) {
     f.part(0, 0, 1.2f, .94f, .94f, 2.4f, steel);
-    f.part(0, .46f, 1.f, .60f, .06f, 2.f, {.30f, .34f, .37f, 1});
+    if (!f.mesh(1.18f, .96f, .16f, 2.36f,
+                type == "service_elevator" ? &WorldAssetSet::serviceElevator
+                                           : &WorldAssetSet::passengerElevator,
+                {1, 1, 1, 1}, .44f))
+      f.part(0, .46f, 1.f, .60f, .06f, 2.f, {.30f, .34f, .37f, 1});
   } else if (type.ends_with("_source")) {
+    if (type == "power_source"
+            ? f.mesh(.42f, .92f, .62f, .84f, &WorldAssetSet::generator)
+            : f.mesh(.75f, .62f, .62f, 1.5f, &WorldAssetSet::waterTank))
+      return;
     f.part(0, 0, .6f, .8f, .8f, 1.2f,
            type == "power_source" ? gold : Color{.27f, .62f, .70f, 1});
   } else {
     // Wall fittings: sconces, alarms and cameras.
+    if (type == "wall_sconce" &&
+        f.mesh(1.7f, .20f, .20f, .60f, &WorldAssetSet::wallSconce))
+      return;
+    if (type == "security_camera" &&
+        f.mesh(2.1f, .24f, .46f, .38f, &WorldAssetSet::securityCamera))
+      return;
     f.part(0, 0, 1.7f, .28f, .28f, .28f,
            type == "fire_alarm" ? Color{.82f, .23f, .20f, 1} : gold);
   }
@@ -264,6 +313,148 @@ void thinWall(RenderScene &s, const ConstructionEdgeView &view, Color wall,
   }
 }
 
+// Everything outside the buildable map: lawn, street and planting. The street
+// runs past the entrance side so arrivals have somewhere to come from.
+void grounds(RenderScene &s, const SimulationView &view,
+             const WorldAssetSet *assets) {
+  const float w = static_cast<float>(view.width),
+              d = static_cast<float>(view.height);
+  constexpr float reach = 46.f;
+  const float spanX = w + reach * 2, spanZ = d + reach * 2;
+  box(s, 0, w * .5f, d * .5f, -.24f, spanX, spanZ, .25f, {.47f, .67f, .36f, 1},
+      RenderCategory::Floor);
+  // The plot the hotel may grow into, mown in stripes.
+  for (int row = 0; row < view.height; row += 2)
+    box(s, 0, w * .5f, static_cast<float>(row) + 1.f, -.11f, w, 2.f, .02f,
+        row % 4 == 0 ? Color{.55f, .74f, .41f, 1} : Color{.51f, .70f, .38f, 1},
+        RenderCategory::Floor);
+
+  const Color paving{.80f, .78f, .72f, 1}, asphalt{.36f, .38f, .42f, 1},
+      kerb{.88f, .87f, .83f, 1}, paint{.96f, .94f, .86f, 1};
+  box(s, 0, -3.f, d * .5f, -.08f, 2.4f, spanZ, .08f, paving,
+      RenderCategory::Floor);
+  box(s, 0, -4.3f, d * .5f, -.06f, .2f, spanZ, .12f, kerb,
+      RenderCategory::Floor);
+  box(s, 0, -7.4f, d * .5f, -.11f, 6.f, spanZ, .04f, asphalt,
+      RenderCategory::Floor);
+  box(s, 0, -10.5f, d * .5f, -.06f, .2f, spanZ, .12f, kerb,
+      RenderCategory::Floor);
+  box(s, 0, -11.6f, d * .5f, -.08f, 2.f, spanZ, .08f, paving,
+      RenderCategory::Floor);
+  for (float z = -reach + 2; z < d + reach - 2; z += 4)
+    box(s, 0, -7.4f, z, -.08f, .16f, 1.8f, .02f, paint, RenderCategory::Floor);
+  for (const auto &tile : view.tiles)
+    if (tile.kind == TileKind::Entrance && tile.position.floor == 0)
+      box(s, 0, static_cast<float>(tile.position.x) * .5f - .95f,
+          static_cast<float>(tile.position.y) + .5f, -.07f,
+          static_cast<float>(tile.position.x) + 1.9f, 1.6f, .10f, paving,
+          RenderCategory::Floor);
+
+  const auto tree = [&](float x, float z, std::uint32_t seed) {
+    const float size = 1.f + .12f * static_cast<float>(seed % 5);
+    if (assets && fittedMesh(s, 0, x, z, 1.9f * size, 2.6f * size, 2.6f * size,
+                             3.8f * size,
+                             seed % 3 == 0 ? assets->treeSmall
+                                           : assets->treeLarge,
+                             {1, 1, 1, 1}, RenderCategory::Object,
+                             static_cast<float>(seed % 7)))
+      return;
+    box(s, 0, x, z, .8f * size, .30f, .30f, 1.7f * size, wood);
+    box(s, 0, x, z, 2.4f * size, 2.f * size, 2.f * size, 1.7f * size,
+        {.34f, .58f, .28f, 1});
+    box(s, 0, x, z, 3.4f * size, 1.3f * size, 1.3f * size, .9f * size,
+        {.42f, .66f, .33f, 1});
+  };
+  std::uint32_t seed = 7;
+  for (float z = -14; z < d + 16; z += 6) {
+    seed = seed * 1103515245u + 12345u;
+    tree(-13.8f, z + static_cast<float>((seed >> 16) % 3), seed >> 16);
+  }
+  for (float x = 3; x < w + 14; x += 5) {
+    seed = seed * 1103515245u + 12345u;
+    tree(x, -4.f - static_cast<float>((seed >> 16) % 5), seed >> 16);
+    seed = seed * 1103515245u + 12345u;
+    tree(x + 2, d + 4.f + static_cast<float>((seed >> 16) % 5), seed >> 16);
+  }
+  for (float z = 0; z < d; z += 5) {
+    seed = seed * 1103515245u + 12345u;
+    tree(w + 4.f + static_cast<float>((seed >> 16) % 5), z, seed >> 16);
+  }
+  const auto hedge = [&](float x, float z, bool alongX) {
+    if (!(assets && fittedMesh(s, 0, x, z, .33f, 2.f, .5f, .74f, assets->hedge,
+                               {1, 1, 1, 1}, RenderCategory::Object,
+                               alongX ? 0.f : .5f * pi)))
+      box(s, 0, x, z, .33f, alongX ? 2.f : .5f, alongX ? .5f : 2.f, .74f,
+          {.33f, .56f, .28f, 1});
+  };
+  for (float x = 1; x < w; x += 2) {
+    hedge(x, -.8f, true);
+    hedge(x, d + .8f, true);
+  }
+  for (float z = 1; z < d; z += 2)
+    hedge(w + .8f, z, false);
+  for (float z = -10; z < d + 12; z += 8) {
+    if (!(assets && fittedMesh(s, 0, -3.9f, z, 1.6f, .42f, .42f, 3.2f,
+                               assets->streetLamp))) {
+      box(s, 0, -3.9f, z, 1.5f, .10f, .10f, 3.f, {.22f, .26f, .29f, 1});
+      box(s, 0, -3.9f, z, 3.05f, .34f, .34f, .3f, lampShade);
+    }
+  }
+}
+
+// Solid wall tiles are drawn as slim walls along the middle of the tile,
+// joined to whichever neighbours continue them.
+class TileMap {
+public:
+  explicit TileMap(const SimulationView &view)
+      : width_(view.width), height_(view.height),
+        kinds_(static_cast<std::size_t>(std::max(
+                   0, view.width * view.height * std::max(1, view.floors))),
+               TileKind::Empty) {
+    for (const auto &tile : view.tiles)
+      if (const auto at = index(tile.position); at < kinds_.size())
+        kinds_[at] = tile.kind;
+  }
+  [[nodiscard]] bool joins(Position at) const {
+    const auto where = index(at);
+    return where < kinds_.size() && (kinds_[where] == TileKind::Wall ||
+                                     kinds_[where] == TileKind::Door);
+  }
+
+private:
+  [[nodiscard]] std::size_t index(Position at) const {
+    if (at.x < 0 || at.y < 0 || at.floor < 0 || at.x >= width_ ||
+        at.y >= height_)
+      return static_cast<std::size_t>(-1);
+    return static_cast<std::size_t>((at.floor * height_ + at.y) * width_ +
+                                    at.x);
+  }
+  int width_, height_;
+  std::vector<TileKind> kinds_;
+};
+
+void slimWall(RenderScene &s, const TileMap &map, Position at) {
+  const auto joins = [&](int dx, int dy) {
+    return map.joins({at.floor, at.x + dx, at.y + dy});
+  };
+  constexpr float half = .13f;
+  const float west = joins(-1, 0) ? .5f : half, east = joins(1, 0) ? .5f : half,
+              north = joins(0, -1) ? .5f : half,
+              south = joins(0, 1) ? .5f : half;
+  const float x = static_cast<float>(at.x) + .5f,
+              z = static_cast<float>(at.y) + .5f;
+  const auto run = [&](float cx, float cz, float w, float d) {
+    box(s, at.floor, cx, cz, 1.3f, w, d, 2.6f, plaster, RenderCategory::Wall);
+    box(s, at.floor, cx, cz, .14f, w + .05f, d + .05f, .16f, skirting);
+  };
+  const bool alongX = west + east > 2 * half + .01f,
+             alongZ = north + south > 2 * half + .01f;
+  if (alongX || !alongZ)
+    run(x + (east - west) * .5f, z, west + east, 2 * half);
+  if (alongZ)
+    run(x, z + (south - north) * .5f, 2 * half, north + south);
+}
+
 Color statusColor(RoomStatus st) {
   switch (st) {
   case RoomStatus::VacantReady:
@@ -281,9 +472,67 @@ Color statusColor(RoomStatus st) {
   }
 }
 
+// Which of WorldAssetSet::guests suit each kind of traveller; 30 onwards are
+// HH_A781-790. Children only come along with families.
+const WorldAssetVisual *guestLook(const std::vector<WorldAssetVisual> &guests,
+                                  const PersonView &person, std::size_t seed) {
+  if (guests.empty())
+    return nullptr;
+  constexpr std::array<std::array<std::size_t, 4>, 20> looks{{
+      {20, 21, 2, 3},   // BudgetLeisure
+      {4, 5, 20, 21},   // Backpacker
+      {0, 1, 18, 19},   // BusinessTraveler
+      {0, 1, 14, 15},   // ExecutiveBusiness
+      {6, 7, 8, 9},     // CoupleLeisure
+      {8, 9, 32, 33},   // FamilyLeisure
+      {22, 23, 14, 15}, // LuxuryLeisure
+      {24, 25, 0, 1},   // ConferenceDelegate
+      {2, 3, 12, 13},   // GroupTourTraveler
+      {20, 21, 18, 19}, // AirportTransitTraveler
+      {34, 35, 6, 7},   // WellnessTraveler
+      {14, 15, 22, 23}, // VipCelebrity
+      {18, 19, 12, 13}, // CriticReviewer
+      {30, 31, 16, 17}, // DigitalNomad
+      {18, 19, 24, 25}, // BleisureTraveler
+      {18, 19, 28, 29}, // ExtendedStayGuest
+      {38, 39, 38, 39}, // AirlineCrew
+      {36, 37, 26, 27}, // WeddingGuest
+      {12, 13, 6, 7},   // StaycationGuest
+      {20, 21, 4, 5},   // SportsTeamTraveler
+  }};
+  const auto party = static_cast<std::size_t>(std::max(0, person.partyIndex));
+  std::size_t index = 0;
+  if (person.profile.archetype == GuestArchetype::FamilyLeisure && party >= 2) {
+    index = 10 + party % 2;
+  } else {
+    const auto &options = looks[std::min(
+        static_cast<std::size_t>(person.profile.archetype), looks.size() - 1)];
+    index = options[((seed >> 9) + party) % options.size()];
+  }
+  return &guests[index % guests.size()];
+}
+
+const WorldAssetVisual *personLook(const WorldAssetSet *assets,
+                                   const PersonView &person, std::size_t seed) {
+  if (!assets)
+    return nullptr;
+  if (person.kind == PersonKind::Guest)
+    return guestLook(assets->guests, person, seed);
+  const auto &team = person.kind == PersonKind::Receptionist
+                         ? assets->receptionists
+                     : person.kind == PersonKind::Housekeeper
+                         ? assets->housekeepers
+                         : assets->maintenance;
+  return team.empty() ? nullptr : &team[seed % team.size()];
+}
+
 Color diagnosticGoodness(float value) {
   const float v = std::clamp(value, 0.0f, 1.0f);
-  return {.85f - .55f * v, .28f + .40f * v, .22f + .22f * v, 1};
+  // Red through amber to green, bright enough to read at any zoom.
+  if (v < .5f)
+    return {.86f + .22f * v, .26f + .92f * v, .20f + .04f * v, 1};
+  const float up = 2 * v - 1;
+  return {.97f - .70f * up, .72f, .22f + .20f * up, 1};
 }
 } // namespace
 
@@ -325,14 +574,9 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
     }
   }
 
-  // The garden is presentation scenery; construction remains inside map bounds.
-  box(s, 0, static_cast<float>(snapshot.width) * .5f,
-      static_cast<float>(snapshot.height) * .5f, -.20f,
-      static_cast<float>(snapshot.width) + 12,
-      static_cast<float>(snapshot.height) + 12, .25f, {.46f, .55f, .40f, 1},
-      RenderCategory::Floor);
-  for (int x = -3; x < snapshot.width + 3; x += 4)
-    plant(s, 0, static_cast<float>(x), -2.5f, assets);
+  // Scenery is presentation only; construction remains inside map bounds.
+  grounds(s, snapshot, assets);
+  const TileMap map(snapshot);
 
   for (const auto &t : snapshot.tiles) {
     if (t.kind == TileKind::Empty)
@@ -340,21 +584,32 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
     const int f = t.position.floor;
     const float x = static_cast<float>(t.position.x) + .5f,
                 z = static_cast<float>(t.position.y) + .5f;
-    const float shade = ((t.position.x + t.position.y) % 2 == 0) ? 1.f : .97f;
-    box(s, f, x, z, -.015f, .99f, .99f, .14f,
-        {.78f * shade, .76f * shade, .66f * shade, 1}, RenderCategory::Floor);
+    const float shade = ((t.position.x + t.position.y) % 2 == 0) ? 1.f : .95f;
+    box(s, f, x, z, -.015f, 1.f, 1.f, .14f,
+        {.89f * shade, .84f * shade, .74f * shade, 1}, RenderCategory::Floor);
     if (t.kind == TileKind::Lobby) {
-      box(s, f, x, z, .075f, .88f, .88f, .04f,
-          {.18f * shade, .45f * shade, .43f * shade, 1}, RenderCategory::Floor);
-      box(s, f, x, z, .10f, .16f, .16f, .05f, gold, RenderCategory::Floor);
+      const float carpet = shade < 1.f ? .88f : 1.f;
+      box(s, f, x, z, .075f, 1.f, .90f, .04f, {.13f, .50f, .47f, 1},
+          RenderCategory::Floor);
+      box(s, f, x, z, .10f, .46f, .46f, .02f,
+          {.20f * carpet, .60f * carpet, .55f * carpet, 1},
+          RenderCategory::Floor);
+      box(s, f, x, z - .42f, .10f, 1.f, .05f, .02f, gold, RenderCategory::Floor);
+      box(s, f, x, z + .42f, .10f, 1.f, .05f, .02f, gold, RenderCategory::Floor);
     } else if (t.kind == TileKind::Wall) {
-      box(s, f, x, z, 1.3f, .97f, .97f, 2.6f, {.87f, .82f, .70f, 1},
-          RenderCategory::Wall);
-      box(s, f, x, z, .12f, 1.0f, 1.0f, .15f, wood);
+      slimWall(s, map, t.position);
     } else if (t.kind == TileKind::Door) {
-      box(s, f, x - .43f, z, 1.f, .12f, .22f, 2.f, wood);
-      box(s, f, x + .43f, z, 1.f, .12f, .22f, 2.f, wood);
-      box(s, f, x, z, 2.02f, .98f, .22f, .13f, wood);
+      // The frame follows the wall it sits in.
+      const bool alongX = map.joins({f, t.position.x - 1, t.position.y}) ||
+                          map.joins({f, t.position.x + 1, t.position.y});
+      const auto part = [&](float along, float y, float length, float h,
+                            float thick, Color color) {
+        box(s, f, x + (alongX ? along : 0.f), z + (alongX ? 0.f : along), y,
+            alongX ? length : thick, alongX ? thick : length, h, color);
+      };
+      part(-.44f, 1.05f, .12f, 2.1f, .30f, wood);
+      part(.44f, 1.05f, .12f, 2.1f, .30f, wood);
+      part(0, 2.12f, 1.f, .14f, .30f, wood);
     } else if (t.kind == TileKind::FrontDesk) {
       const bool assetDesk = assets &&
           fittedMesh(s, f, x, z, .70f, 1.73f, .83f, 1.40f,
@@ -367,6 +622,9 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
         box(s, f, x - .40f, z, 1.18f, .14f, .14f, .09f, gold);
       }
     } else if (t.kind == TileKind::SupplyCloset) {
+      if (assets && fittedMesh(s, f, x, z, .85f, .92f, .50f, 1.7f,
+                               assets->linenShelf))
+        continue;
       box(s, f, x, z, .8f, .8f, .75f, 1.6f, wood);
       for (int i = 0; i < 3; ++i)
         box(s, f, x, z - .04f, .30f + static_cast<float>(i) * .48f, .70f,
@@ -390,7 +648,7 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
     const float x = static_cast<float>(r.x), z = static_cast<float>(r.y);
     const float w = static_cast<float>(r.width),
                 d = static_cast<float>(r.height);
-    Color rug{.67f, .52f, .35f, 1};
+    Color rug{.80f, .62f, .43f, 1};
     if (c.overlay == Overlay::Status)
       rug = statusColor(r.status);
     if (c.overlay == Overlay::Cleanliness)
@@ -435,49 +693,61 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
                              z + d * .5f};
       continue;
     }
-    box(s, f, x + w * .5f, z + d * .5f, .07f, std::max(1.f, w - 2.1f),
-        std::max(1.f, d - 2.1f), .05f, rug);
-    bed(s, f, x + 2.f, z + 2.5f, assets);
+    // Rooms share one plan but not one colour scheme.
+    constexpr std::array<Color, 5> covers{{{.13f, .50f, .47f, 1},
+                                           {.75f, .36f, .28f, 1},
+                                           {.28f, .43f, .66f, 1},
+                                           {.86f, .64f, .27f, 1},
+                                           {.52f, .40f, .62f, 1}}};
+    const Color cover = covers[static_cast<std::size_t>(r.id % covers.size())];
+    const float left = x + .66f, right = x + w - .66f, back = z + .66f,
+                front = z + d - .66f;
+    box(s, f, x + w * .5f, z + d * .5f, .07f, std::max(1.f, w - 1.1f),
+        std::max(1.f, d - 1.1f), .05f, rug, RenderCategory::Floor);
+    if (c.overlay == Overlay::Natural)
+      box(s, f, left + 1.15f, back + 1.75f, .10f, 2.2f, 1.7f, .03f,
+          {.96f, .92f, .82f, 1}, RenderCategory::Floor);
+    else
+      box(s, f, left + 1.15f, back + 1.75f, .10f, 2.2f, 1.7f, .03f, rug,
+          RenderCategory::Floor);
+    bed(s, f, left + 1.05f, back + 1.12f, cover, assets, r.id);
     if (r.beds > 1 && w >= 8)
-      bed(s, f, x + w - 2.f, z + 2.5f, assets);
+      bed(s, f, right - 1.55f, back + 1.12f, cover, assets, r.id);
 
     // Bathroom fixtures remain presentation-only; room simulation owns baths.
     if (r.baths > 0) {
-      box(s, f, x + w - 1.7f, z + d - 1.6f, .09f, 1.7f, 1.6f, .07f,
-          {.80f, .88f, .84f, 1});
-      const bool assetToilet = assets &&
-          fittedMesh(s, f, x + w - 1.35f, z + d - 1.5f, .26f, .48f, .67f,
-                     .45f, assets->bathroomToilet);
-      if (!assetToilet)
-        box(s, f, x + w - 1.35f, z + d - 1.5f, .26f, .48f, .67f, .45f,
-            cream);
-      box(s, f, x + w - 1.35f, z + d - 1.75f, .61f, .5f, .22f, .5f,
-          cream);
-      const bool assetVanity = assets &&
-          fittedMesh(s, f, x + w - 2.1f, z + d - 1.35f, .59f, .65f, .55f,
-                     1.18f, assets->bathroomVanity);
-      if (!assetVanity) {
-        box(s, f, x + w - 2.1f, z + d - 1.35f, .57f, .56f, .49f, 1.1f,
-            wood);
-        box(s, f, x + w - 2.1f, z + d - 1.35f, 1.15f, .65f, .55f, .09f,
-            cream);
+      box(s, f, right - 1.1f, front - 1.05f, .10f, 2.3f, 2.2f, .04f,
+          {.78f, .90f, .90f, 1}, RenderCategory::Floor);
+      if (!(assets && fittedMesh(s, f, right - .45f, front - .42f, .52f, .58f,
+                                 .76f, .84f, assets->bathroomToilet))) {
+        box(s, f, right - .45f, front - .50f, .33f, .46f, .56f, .42f,
+            porcelain);
+        box(s, f, right - .45f, front - .12f, .70f, .5f, .2f, .5f, porcelain);
       }
-      const bool assetShower = assets &&
-          fittedMesh(s, f, x + w - 2.65f, z + d - 1.75f, .72f, .10f, 1.4f,
-                     1.3f, assets->showerGlass,
-                     {1.f, 1.f, 1.f, .62f});
-      if (!assetShower)
-        box(s, f, x + w - 2.65f, z + d - 1.75f, .72f, .10f, 1.4f, 1.3f,
-            {.63f, .79f, .77f, .55f});
+      if (!(assets && fittedMesh(s, f, right - 1.45f, front - .30f, .68f, .95f,
+                                 .55f, 1.13f, assets->bathroomVanity))) {
+        box(s, f, right - 1.45f, front - .30f, .52f, .9f, .5f, .84f, wood);
+        box(s, f, right - 1.45f, front - .30f, .98f, .95f, .55f, .09f,
+            porcelain);
+      }
+      if (!(assets && fittedMesh(s, f, right - 2.24f, front - 1.05f, .80f, 2.1f,
+                                 .08f, 1.4f, assets->showerGlass,
+                                 {1.f, 1.f, 1.f, .62f}, RenderCategory::Object,
+                                 .5f * pi)))
+        box(s, f, right - 2.24f, front - 1.05f, .80f, .07f, 2.1f, 1.4f, glass);
     }
 
-    const bool assetGuestDesk = assets &&
-        fittedMesh(s, f, x + 1.6f, z + d - 1.4f, .40f, 1.45f, .56f, .80f,
-                   assets->guestDesk);
-    if (!assetGuestDesk)
-      box(s, f, x + 1.6f, z + d - 1.4f, .73f, 1.45f, .56f, .12f, wood);
-    box(s, f, x + 1.6f, z + d - 1.0f, .40f, .5f, .5f, .70f, teal);
-    plant(s, f, x + w - 1.5f, z + 1.5f, assets);
+    const float deskX = left + .85f;
+    if (!(assets && fittedMesh(s, f, deskX, front - .32f, .47f, 1.45f, .60f,
+                               .80f, assets->guestDesk)))
+      box(s, f, deskX, front - .32f, .80f, 1.45f, .56f, .12f, wood);
+    if (!(assets && fittedMesh(s, f, deskX, front - .95f, .54f, .50f, .52f,
+                               1.08f, assets->chair, {1, 1, 1, 1},
+                               RenderCategory::Object, pi))) {
+      box(s, f, deskX, front - .95f, .32f, .46f, .46f, .44f, cover);
+      box(s, f, deskX, front - 1.15f, .74f, .46f, .07f, .46f, cover);
+    }
+    plant(s, f, right - .40f, back + .40f, assets);
     box(s, f, static_cast<float>(r.door.x) + .5f,
         static_cast<float>(r.door.y) + .5f, .05f, .7f, .7f, .09f,
         statusColor(r.status));
@@ -498,12 +768,11 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
 
   if (c.construction) {
     for (const auto &edge : c.construction->edges)
-      thinWall(s, edge, {.87f, .82f, .70f, 1}, wood, RenderCategory::Wall);
+      thinWall(s, edge, plaster, skirting, RenderCategory::Wall);
     for (const auto &object : c.construction->objects)
       furniture(s, object, assets);
   }
 
-  // Characters remain procedural until the skinned-mesh/animation runtime exists.
   for (const auto &p : snapshot.people) {
     if (p.state == PersonState::CheckedOut || p.state == PersonState::OffDuty)
       continue;
@@ -515,25 +784,59 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
         partySpots[static_cast<std::size_t>(std::clamp(p.partyIndex, 0, 3))];
     const float x = static_cast<float>(p.position.x) + .5f + spot[0],
                 z = static_cast<float>(p.position.y) + .5f + spot[1];
-    Color shirt = teal;
-    if (p.kind == PersonKind::Guest)
-      shirt = (p.id % 2 == 0) ? Color{.75f, .42f, .27f, 1}
-                              : Color{.35f, .45f, .66f, 1};
-    if (p.kind == PersonKind::Housekeeper)
-      shirt = {.70f, .71f, .86f, 1};
-    if (p.kind == PersonKind::Maintenance)
-      shirt = {.85f, .63f, .22f, 1};
+    // Stable per person, so somebody looks the same for their whole stay.
+    constexpr std::array<Color, 5> skins{{{.96f, .78f, .64f, 1},
+                                          {.86f, .65f, .48f, 1},
+                                          {.72f, .50f, .35f, 1},
+                                          {.52f, .34f, .24f, 1},
+                                          {.38f, .25f, .18f, 1}}};
+    constexpr std::array<Color, 5> hairs{{{.16f, .12f, .11f, 1},
+                                          {.36f, .22f, .14f, 1},
+                                          {.84f, .64f, .32f, 1},
+                                          {.62f, .28f, .14f, 1},
+                                          {.72f, .71f, .69f, 1}}};
+    constexpr std::array<Color, 7> outfits{{{.90f, .42f, .32f, 1},
+                                            {.30f, .52f, .80f, 1},
+                                            {.95f, .74f, .30f, 1},
+                                            {.42f, .66f, .42f, 1},
+                                            {.62f, .44f, .72f, 1},
+                                            {.94f, .92f, .86f, 1},
+                                            {.92f, .56f, .64f, 1}}};
+    constexpr std::array<Color, 4> trousers{{{.22f, .28f, .40f, 1},
+                                             {.35f, .30f, .27f, 1},
+                                             {.68f, .60f, .46f, 1},
+                                             {.20f, .22f, .25f, 1}}};
+    const auto look = static_cast<std::size_t>(p.id) * 2654435761u >> 4;
+    const Color skin = skins[look % skins.size()],
+                hair = hairs[look / 5 % hairs.size()];
+    Color legs = trousers[look / 25 % trousers.size()];
+    Color shirt = outfits[look / 100 % outfits.size()];
+    Color cap = hair;
+    if (p.kind != PersonKind::Guest) {
+      // Uniforms: one strong colour per job.
+      shirt = teal;
+      legs = {.16f, .22f, .26f, 1};
+      if (p.kind == PersonKind::Housekeeper)
+        shirt = {.66f, .60f, .88f, 1};
+      if (p.kind == PersonKind::Maintenance) {
+        shirt = {.95f, .60f, .18f, 1};
+        cap = {.98f, .80f, .24f, 1};
+      }
+    }
+    std::optional<Color> diagnosis;
     if (c.overlay == Overlay::GuestSatisfaction && p.kind == PersonKind::Guest)
-      shirt = diagnosticGoodness(static_cast<float>(p.satisfaction) / 100.0f);
+      diagnosis = diagnosticGoodness(static_cast<float>(p.satisfaction) / 100.0f);
     if (c.overlay == Overlay::StaffUtilization && p.kind != PersonKind::Guest) {
       const bool active = p.state == PersonState::Working ||
                           p.state == PersonState::Traveling;
-      shirt = diagnosticGoodness(active ? 1.0f : 0.0f);
+      diagnosis = diagnosticGoodness(active ? 1.0f : 0.0f);
     }
     if (c.overlay == Overlay::QueueWait) {
       const float pressure = std::min(1.0f, static_cast<float>(p.queueWaitSeconds) / 300.0f);
-      shirt = diagnosticGoodness(1.0f - pressure);
+      diagnosis = diagnosticGoodness(1.0f - pressure);
     }
+    if (diagnosis)
+      shirt = *diagnosis;
     const float stride =
         !c.reducedMotion && p.state == PersonState::Traveling
             ? .10f *
@@ -541,20 +844,58 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
                                1.2f +
                            static_cast<float>(p.id % 11))
             : 0;
-    box(s, f, x, z, .07f, .49f, .43f, .035f, {.18f, .20f, .17f, .35f});
-    box(s, f, x - .11f, z + stride, .30f, .15f, .19f, .48f,
-        {.19f, .23f, .27f, 1});
-    box(s, f, x + .11f, z - stride, .30f, .15f, .19f, .48f,
-        {.19f, .23f, .27f, 1});
-    box(s, f, x, z, .79f, .42f, .27f, .55f, shirt);
-    box(s, f, x, z, 1.22f, .30f, .29f, .32f, {.78f, .58f, .41f, 1});
-    box(s, f, x, z + .02f, 1.39f, .32f, .31f, .12f,
-        {.26f, .20f, .16f, 1});
-    box(s, f, x - .29f, z, .74f, .13f, .16f, .43f, shirt);
-    box(s, f, x + .29f, z, .74f, .13f, .16f, .43f, shirt);
-    if (p.kind == PersonKind::Guest)
-      box(s, f, x + .43f, z + .15f, .32f, .20f, .30f, .44f,
-          {.42f, .27f, .20f, 1});
+    // Unhappy guests are visible without opening an overlay.
+    const auto satisfactionMarker = [&](float y) {
+      if (p.satisfaction < 45)
+        box(s, f, x, z, y, .20f, .20f, .20f,
+            p.satisfaction < 25 ? Color{.90f, .22f, .18f, 1}
+                                : Color{.98f, .66f, .16f, 1});
+    };
+    if (const auto *model = personLook(assets, p, look)) {
+      const Vec3 size = model->localBounds.max - model->localBounds.min;
+      // Walkers look where they are going and bounce along; others face the camera.
+      const auto dx = static_cast<float>(p.destination.x - p.position.x),
+                 dz = static_cast<float>(p.destination.y - p.position.y);
+      const bool walking = p.state == PersonState::Traveling &&
+                           p.destination.floor == f && (dx != 0 || dz != 0);
+      if (fittedMesh(s, f, x, z, size.y * .5f + std::abs(stride) * .8f, size.x,
+                     size.z, size.y, *model, {1, 1, 1, 1},
+                     RenderCategory::Object,
+                     walking ? std::atan2(-dx, -dz) : -.25f * pi)) {
+        if (diagnosis) {
+          // A coloured mat and marker keep the person recognisable.
+          box(s, f, x, z, .15f, .84f, .84f, .08f, *diagnosis);
+          box(s, f, x, z, size.y + .28f, .28f, .28f, .28f, *diagnosis);
+        }
+        if (p.kind != PersonKind::Guest)
+          continue;
+        if (p.state == PersonState::Traveling ||
+            p.state == PersonState::Waiting)
+          fittedMesh(s, f, x + .52f, z + .10f, .34f, .42f, .26f, .68f,
+                     assets->suitcase);
+        if (!diagnosis)
+          satisfactionMarker(size.y + .22f);
+        continue;
+      }
+    }
+    box(s, f, x - .11f, z + stride, .34f, .17f, .20f, .50f, legs);
+    box(s, f, x + .11f, z - stride, .34f, .17f, .20f, .50f, legs);
+    box(s, f, x, z, .84f, .44f, .28f, .54f, shirt);
+    box(s, f, x - .29f, z - stride * .7f, .82f, .13f, .17f, .46f, shirt);
+    box(s, f, x + .29f, z + stride * .7f, .82f, .13f, .17f, .46f, shirt);
+    box(s, f, x - .29f, z - stride * .7f, .55f, .12f, .15f, .10f, skin);
+    box(s, f, x + .29f, z + stride * .7f, .55f, .12f, .15f, .10f, skin);
+    box(s, f, x, z, 1.30f, .36f, .34f, .38f, skin);
+    box(s, f, x, z, 1.52f, .40f, .38f, .14f, cap);
+    if (p.kind == PersonKind::Guest) {
+      box(s, f, x, z + .15f, 1.36f, .40f, .10f, .30f, hair);
+      if (p.state == PersonState::Traveling || p.state == PersonState::Waiting)
+        box(s, f, x + .47f, z + .10f, .36f, .18f, .32f, .46f,
+            outfits[look / 700 % outfits.size()]);
+      satisfactionMarker(1.95f);
+    } else {
+      box(s, f, x, z - .15f, .84f, .20f, .03f, .40f, {.98f, .96f, .90f, 1});
+    }
   }
 
   if (c.ghost && c.showPreview &&

@@ -115,11 +115,20 @@ void writeBytes(const std::filesystem::path& path,
 int main() {
   try {
     hh::renderer::RuntimeAssetRegistry registry;
-    const std::array<const char*, 9> ids{
+    std::vector<std::string> ids{
         "HH_A030", "HH_A113", "HH_A121", "HH_A126", "HH_A166",
-        "HH_A169", "HH_A171", "HH_A186", "HH_A396"};
-    for (const char* id : ids)
-      (void)registry.addHasset(makeHasset(id, std::string(id) == "HH_A171" ? 0.55f : 1.0f));
+        "HH_A169", "HH_A171", "HH_A186", "HH_A396",
+        "HH_A434", "HH_A442", "HH_A444", "HH_A445",
+        "HH_A026", "HH_A028", "HH_A111", "HH_A112", "HH_A114",
+        "HH_A125", "HH_A129", "HH_A173", "HH_A177", "HH_A205",
+        "HH_A304", "HH_A342", "HH_A744", "HH_A745", "HH_A777",
+        "HH_A487", "HH_A488", "HH_A495", "HH_A496"};
+    for (int number = 451; number <= 482; ++number)
+      ids.push_back("HH_A" + std::to_string(number));
+    for (int number = 781; number <= 790; ++number)
+      ids.push_back("HH_A" + std::to_string(number));
+    for (const std::string& id : ids)
+      (void)registry.addHasset(makeHasset(id, id == "HH_A171" ? 0.55f : 1.0f));
 
     const hh::client::WorldAssetSet assets =
         hh::client::worldAssetsFromRegistry(registry);
@@ -142,21 +151,20 @@ int main() {
                       "hotel-haven-runtime-world-assets";
     std::filesystem::remove_all(root);
     std::filesystem::create_directories(root);
-    for (const char* id : ids) {
-      writeBytes(root / (std::string(id) + ".hasset"),
-                 makeHasset(id, std::string(id) == "HH_A171" ? 0.55f : 1.0f));
-    }
-    writeBytes(root / "HH_A451.hasset",
-               makeHasset("HH_A451", 1.0f, hh::assets::AssetType::SkinnedMesh));
+    for (const std::string& id : ids)
+      writeBytes(root / (id + ".hasset"),
+                 makeHasset(id, id == "HH_A171" ? 0.55f : 1.0f));
+    writeBytes(root / "HH_A499.hasset",
+               makeHasset("HH_A499", 1.0f, hh::assets::AssetType::SkinnedMesh));
 
     hh::renderer::RuntimeAssetRegistry startupRegistry;
     const hh::client::WorldAssetSet startupAssets =
         hh::client::loadWorldAssetsFromDirectory(startupRegistry, root);
-    require(startupRegistry.size() == 10u,
+    require(startupRegistry.size() == ids.size() + 1,
             "startup did not load the complete cooked asset directory");
     require(startupAssets.guestBed->handle == startupRegistry.resolve("HH_A113"),
             "startup asset set did not bind guest bed handle");
-    require(startupRegistry.resolve("HH_A451").value < startupRegistry.size(),
+    require(startupRegistry.resolve("HH_A499").value < startupRegistry.size(),
             "startup rejected a cooked skinned bind-pose mesh");
     std::filesystem::remove_all(root);
 

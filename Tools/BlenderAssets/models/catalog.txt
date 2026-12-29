@@ -1,0 +1,803 @@
+# Every model in the library: id, size in metres (width x depth x height), builder and options.
+# Colours are names from PALETTE in kit.py. A bare word switches an option on.
+
+A001  1.00x1.00x0.11  floor style=inlay c=white a=slate                          # Marble Floor Inlay Module
+A002  1.00x1.00x0.22  floor c=concrete a=grey n=2 f=slate                        # Structural Floor Slab
+A003  1.00x1.00x0.28  raised_floor                                               # Raised Service Floor Module
+A004  1.00x0.12x2.80  wall c=cream                                               # Interior Wall Cream
+A005  1.00x0.12x2.80  wall c=sky a=white                                         # Interior Wall Blue Grey
+A006  1.00x0.13x2.80  wall style=tile c=white a=mint f=slate                     # Service Wall Tile
+A007  1.00x0.08x2.80  screen kind=glass n=2 f=slate                              # Glass Partition Wall
+A008  1.00x0.22x1.00  wall style=stone c=stone a=cream bare                      # Exterior Facade Stone
+A009  1.00x0.22x1.00  wall style=brick c=brick a=terracotta bare                 # Exterior Facade Brick
+A010  1.06x0.20x1.21  facade_block c=cream a=walnut                              # Half Wall Divider
+A011  1.00x0.10x2.80  wall style=panel c=wood a=oak f=walnut                     # Wood Wall Panel Trim
+A012  1.12x0.19x2.25  door c=teal a=mint number                                  # Standard Guest Room Door
+A013  1.12x0.19x2.25  door c=burgundy a=coral number f=oak                       # Deluxe Guest Room Door
+A014  1.72x0.19x2.25  door c=navy a=blue double number f=gold                    # Suite Double Door
+A015  1.12x0.19x2.25  door c=white a=sky                                         # Bathroom Door
+A016  1.12x0.19x2.25  door c=slate style=flat kick push=steel f=charcoal         # Staff Service Door
+A017  1.12x0.19x2.25  door c=red style=flat push=white sign=green f=slate        # Fire Exit Door
+A018  1.80x0.18x2.25  sliding a=gold                                             # Sliding Glass Door
+A019  1.64x1.64x2.34  revolving                                                  # Revolving Lobby Door
+A020  1.20x0.10x1.55  window                                                     # Standard Window
+A021  1.20x0.10x2.10  window cols=2 lines=3                                      # Tall Window
+A022  1.63x0.21x1.65  window bay                                                 # Bay Window
+A023  0.75x0.10x1.55  window cols=1 lines=2 c=slate                              # Narrow Service Window
+A024  1.20x0.10x1.55  window cols=2 lines=3 c=charcoal plain                     # Curtain Wall Glass Panel
+A025  1.20x0.28x1.55  window awning a=coral                                      # Awning Window
+A026  1.84x0.20x2.45  elevator c=gold a=mustard                                  # Guest Elevator Closed
+A027  1.84x0.20x2.45  elevator c=gold a=mustard open                             # Guest Elevator Open
+A028  1.84x0.20x2.45  elevator c=steel a=grey service                            # Service Elevator Closed
+A029  1.84x0.20x2.45  elevator c=steel a=grey service open                       # Service Elevator Open
+A030  1.55x2.54x2.39  stair c=oak a=cream                                        # Straight Stair
+A031  1.55x2.54x2.39  stair c=oak a=cream turn                                   # Corner Stair
+A032  2.65x2.54x2.39  stair c=white a=cream style=grand runner=burgundy          # Grand Stair
+A033  1.05x2.54x2.39  stair c=slate a=grey style=service                         # Maintenance Stair
+A034  1.80x0.05x1.02  railing style=stone c=cream f=white                        # Balcony Railing
+A035  1.80x0.05x1.02  railing c=charcoal                                         # Corridor Railing
+A036  0.58x0.58x2.79  column round c=stone a=cream gold                          # Round Stone Column
+A037  0.58x0.58x2.79  column c=cream a=stone gold                                # Square Column
+A038  1.68x0.40x2.79  arch c=stone a=cream                                       # Stone Archway
+A039  1.68x0.40x2.79  arch c=wood a=oak                                          # Wood Archway
+A040  1.00x1.00x2.80  corner_wall c=brick a=cream                                # Facade Corner Module
+A041  2.60x1.48x2.83  canopy                                                     # Lobby Entrance Canopy
+A042  1.08x0.34x0.90  facade_block c=cream a=stone                               # Roof Parapet Module
+A043  1.16x0.32x0.32  strip c=cream a=white dentils flare n=3                    # Decorative Cornice Module
+A044  0.95x0.12x0.72  grille c=slate a=grey                                      # Vent Grille Module
+A045  1.03x0.12x1.15  sign bracket c=burgundy a=glow icon=moon frame=gold        # Hotel Hanging Sign Mount
+A046  1.00x0.08x0.14  strip c=white a=cream n=2                                  # Wall Baseboard Module
+A047  1.00x0.18x0.20  strip c=white a=cream n=3 flare                            # Wall Crown Molding Module
+A048  0.12x0.12x2.80  corner c=white a=cream                                     # Interior Corner Trim
+A049  0.12x0.12x2.80  corner c=stone a=cream                                     # Exterior Corner Trim
+A050  1.12x0.14x0.55  window plain cols=3 lines=1 c=wood                         # Door Transom Module
+A051  1.20x0.20x1.35  cabinet doors=1 drawers=1 c=slate a=steel vents            # Service Hatch
+A052  1.75x0.19x2.25  door c=slate style=flat double glass push=steel kick f=charcoal # Double Service Door
+A053  1.53x0.18x2.25  sliding pocket f=cream                                     # Pocket Door
+A054  1.18x0.18x2.25  door c=blue a=sky low number                               # Accessible Guest Door
+A055  1.08x0.18x2.25  door c=charcoal style=flat pad f=slate kick                # Security Door
+A056  2.45x0.21x2.55  dock_door                                                  # Loading Dock Door
+A057  2.15x0.18x2.26  sliding a=teal sensor f=steel                              # Lobby Automatic Door
+A058  1.45x0.10x1.65  window handles cols=2 lines=2 c=wood                       # Window Double Casement
+A059  1.45x0.10x1.68  window arch c=white                                        # Window Arched
+A060  1.05x1.05x1.85  window corner c=charcoal                                   # Window Corner Glass
+A061  1.08x0.18x2.25  door c=white glass=full f=white                            # Balcony Door
+A062  1.88x0.06x1.08  railing style=glass c=steel f=steel                        # Glass Balustrade
+A063  1.70x1.07x1.38  awning a=teal                                              # Exterior Awning
+A064  0.62x0.62x2.81  column c=stone a=white                                     # Exterior Pillar
+A065  0.54x0.24x2.78  facade_block c=cream a=white                               # Facade Pilaster
+A066  0.60x0.60x0.36  roof_drain                                                 # Roof Drain Module
+A067  1.80x0.32x0.19  strip c=slate a=steel n=2 flare                            # Gutter Module
+A068  1.10x0.19x1.20  grille c=concrete a=slate                                  # Utility Shaft Cover
+A069  1.10x0.20x1.20  grille c=steel a=slate                                     # Mechanical Room Louver
+A070  1.80x1.20x1.07  landing c=slate a=steel f=slate metal ladder               # Exterior Fire Escape Landing
+A071  1.00x1.00x0.06  floor style=carpet c=sand a=linen                          # Carpet Tile Warm Beige
+A072  1.00x1.00x0.06  floor style=carpet c=charcoal a=slate                      # Carpet Tile Charcoal
+A073  1.00x1.00x0.07  floor style=carpet c=navy a=blue                           # Carpet Tile Muted Navy
+A074  1.00x1.00x0.07  floor style=carpet c=burgundy a=gold border                # Luxury Carpet Burgundy
+A075  1.00x1.00x0.07  floor style=carpet c=forest a=gold border                  # Luxury Carpet Deep Green
+A076  1.00x1.00x0.07  floor style=carpet c=navy a=gold border dots               # Luxury Carpet Navy Gold
+A077  1.00x1.00x0.07  floor style=plank c=oak a=sand                             # Oak Plank Flooring
+A078  1.00x1.00x0.07  floor style=plank c=walnut a=wood                          # Walnut Plank Flooring
+A079  1.19x1.00x0.07  floor style=chevron c=oak a=wood                           # Chevron Parquet Flooring
+A080  1.19x1.00x0.07  floor style=parquet c=oak a=wood                           # Herringbone Parquet Flooring
+A081  1.14x1.00x0.06  floor c=white a=cream n=2 f=stone                          # Light Marble Flooring
+A082  1.14x1.00x0.06  floor c=charcoal a=slate n=2 f=black                       # Dark Marble Flooring
+A083  1.00x1.00x0.06  floor c=sand a=linen n=3 f=stone                           # Travertine Flooring
+A084  1.00x1.00x0.07  floor c=terracotta a=brick n=3 f=sand                      # Terracotta Tile Flooring
+A085  1.00x1.00x0.06  floor c=grey a=slate n=2 f=charcoal                        # Grey Stone Flooring
+A086  1.00x1.00x0.07  floor c=white a=sky n=4 f=grey                             # White Bathroom Tile
+A087  1.00x1.00x0.07  floor c=blue a=sky n=4 f=white check                       # Blue Bathroom Tile
+A088  1.00x1.00x0.07  floor c=black a=white n=5 f=grey check                     # Black White Mosaic Tile
+A089  1.00x1.00x0.07  floor c=grey a=white n=4 f=slate check                     # Service Kitchen Tile
+A090  1.00x1.00x0.07  floor c=teal a=water n=5 f=white check                     # Pool Spa Mosaic Tile
+A091  1.00x0.08x2.80  wall style=accent c=white a=cream                          # Paint Finish Warm Ivory
+A092  1.00x0.08x2.80  wall style=accent c=grey a=white                           # Paint Finish Soft Grey
+A093  1.00x0.08x2.80  wall style=accent c=blue a=sky                             # Paint Finish Muted Blue
+A094  1.00x0.08x2.80  wall style=accent c=olive a=cream                          # Paint Finish Olive
+A095  1.00x0.08x2.80  wall style=accent c=burgundy a=gold                        # Paint Finish Burgundy Accent
+A096  1.00x0.10x2.80  wall style=panel c=walnut a=wood f=dark                    # Wood Panel Walnut
+A097  1.00x0.10x2.80  wall style=panel c=oak a=sand f=wood                       # Wood Panel Oak
+A098  1.00x0.10x2.80  wall style=panel c=dark a=walnut f=black                   # Wood Panel Dark Wenge
+A099  1.00x0.10x2.80  wall style=stone c=stone a=white bare                      # Stone Wall Cladding Light
+A100  1.00x0.10x2.80  wall style=stone c=slate a=charcoal bare                   # Stone Wall Cladding Dark
+A101  1.00x0.08x2.80  wall style=tile c=white a=stone f=gold                     # Marble Wall Cladding Light
+A102  1.00x0.08x2.80  wall style=tile c=charcoal a=slate f=gold                  # Marble Wall Cladding Dark
+A103  1.00x0.04x0.06  strip c=gold a=gold n=1                                    # Brass Trim Strip
+A104  1.00x0.04x0.06  strip c=charcoal a=charcoal n=1                            # Blackened Steel Trim Strip
+A105  1.00x0.11x2.80  wall style=moulding c=sky a=white                          # Decorative Wall Molding Set
+A106  1.00x0.14x2.80  wall style=acoustic c=charcoal a=oak                       # Acoustic Wall Panel
+A107  1.00x0.17x2.80  wall style=padded c=wood a=lilac                           # Fabric Wall Panel
+A108  1.00x0.09x2.80  wall style=botanical c=mint                                # Wallpaper Botanical
+A109  1.59x0.09x2.80  wall style=deco c=navy a=mustard f=gold                    # Wallpaper Geometric Art Deco
+A110  1.00x1.00x0.09  floor style=bricks c=stone a=concrete                      # Exterior Paver Pattern
+A111  1.00x2.02x1.26  bed c=blue f=oak                                           # Single Guest Bed
+A112  1.40x2.02x1.26  bed c=mint f=oak a=coral                                   # Double Guest Bed
+A113  1.60x2.02x1.26  bed c=teal f=wood head=mustard a=coral                     # Queen Guest Bed
+A114  1.90x2.02x1.26  bed c=navy f=walnut head=coral                             # King Guest Bed
+A115  0.95x2.02x1.26  bed c=mustard f=oak                                        # Twin Bed Left
+A116  0.95x2.02x1.26  bed c=coral f=oak                                          # Twin Bed Right
+A117  1.90x2.02x2.00  bed c=burgundy f=walnut posts a=gold                       # Suite Four Poster Bed
+A118  1.28x2.02x1.15  bed c=sky f=white low a=navy                               # Accessible Low Bed
+A119  0.85x1.94x1.17  bed c=lilac f=steel wheels                                 # Rollaway Bed
+A120  0.79x1.36x1.08  crib                                                       # Baby Crib
+A121  0.55x0.45x0.58  cabinet drawers=2 c=wood a=oak legs                        # Standard Nightstand
+A122  0.55x0.51x0.58  cabinet drawers=3 c=walnut a=wood legs                     # Drawer Nightstand
+A123  0.55x0.45x0.26  cabinet drawers=1 c=oak a=cream wall                       # Floating Nightstand
+A124  0.55x0.45x0.61  table c=oak f=walnut shelf on=flowers                      # Bedside Charging Table
+A125  0.48x0.48x0.62  lamp c=glow a=coral                                        # Bedside Lamp
+A126  1.20x0.55x0.79  desk c=oak f=wood on=lamp                                  # Guest Room Desk Compact
+A127  1.55x0.70x0.79  desk c=walnut f=dark on=lamp exec                          # Guest Room Desk Executive
+A128  1.35x0.66x0.79  desk c=wood f=walnut on=lamp                               # Writing Desk Classic
+A129  0.52x0.54x1.16  chair c=teal f=walnut                                      # Desk Chair Upholstered
+A130  0.52x0.54x1.16  chair c=walnut f=dark band=gold                            # Desk Chair Leather
+A131  0.91x0.72x1.14  sofa c=coral                                               # Guest Armchair Compact
+A132  0.91x0.72x1.47  sofa c=teal wing tuft                                      # Guest Armchair Wingback
+A133  0.91x0.72x1.14  sofa c=mustard f=oak                                       # Guest Lounge Chair
+A134  1.81x0.87x1.15  sofa c=sky n=2 f=oak                                       # Two Seat Guest Sofa
+A135  2.46x0.87x1.15  sofa c=lilac n=3 f=walnut                                  # Three Seat Suite Sofa
+A136  0.82x0.82x0.50  table round c=oak f=walnut on=magazines                    # Guest Coffee Table Round
+A137  1.10x0.62x0.50  table c=oak f=walnut shelf on=magazines                    # Guest Coffee Table Rectangular
+A138  0.55x0.55x0.62  table round c=wood f=dark on=flowers                       # Guest Side Table
+A139  1.20x0.42x0.56  bench c=coral f=walnut                                     # Guest Bench Upholstered
+A140  1.20x0.42x0.59  bench c=oak f=walnut slats                                 # Luggage Bench
+A141  0.95x0.61x1.95  cabinet doors=2 c=wood a=oak                               # Standard Wardrobe
+A142  1.35x0.61x1.95  cabinet doors=3 c=wood a=oak                               # Double Wardrobe
+A143  0.55x0.45x0.58  shelf c=wood goods=linen+crate n=4 back=oak cap=wood       # Open Closet Unit
+A144  1.11x0.65x2.05  cabinet doors=2 c=walnut a=burgundy top=gold legs          # Luxury Armoire
+A145  0.95x0.55x0.82  cabinet drawers=3 c=wood a=oak legs                        # Dresser Three Drawer
+A146  1.45x0.55x0.82  cabinet doors=2 drawers=3 c=walnut a=wood legs             # Dresser Six Drawer
+A147  0.75x0.58x0.95  cabinet doors=1 open goods=bottle c=walnut a=wood          # Minibar Cabinet
+A148  0.55x0.51x0.58  fridge glass c=charcoal goods=bottle                       # Mini Refrigerator
+A149  0.75x0.52x0.85  cabinet doors=2 c=wood a=mint on=coffee                    # Coffee Station Cabinet
+A150  0.75x0.57x0.95  cabinet doors=1 c=wood a=slate sign=lock                   # In Room Safe Cabinet
+A151  1.20x0.42x0.58  cabinet doors=2 c=oak a=cream legs                         # TV Console Compact
+A152  1.75x0.51x0.66  cabinet doors=3 c=walnut a=teal legs                       # TV Console Luxury
+A153  1.10x0.10x1.23  screen kind=tv                                             # Wall Mounted Television
+A154  1.10x0.25x1.23  screen kind=tv legs                                        # Floor Standing Television
+A155  0.75x0.08x1.85  mirror stand                                               # Full Length Mirror
+A156  1.09x0.08x0.93  mirror crest c=gold                                        # Wall Mirror Decorative
+A157  1.98x0.08x2.49  curtain c=coral a=terracotta                               # Curtain Standard
+A158  1.98x0.10x2.49  curtain c=navy a=blue                                      # Curtain Blackout
+A159  1.98x0.08x2.49  curtain c=white a=linen sheer                              # Sheer Curtain
+A160  1.45x0.95x0.04  rug c=coral a=cream f=terracotta                           # Area Rug Small
+A161  2.20x1.50x0.04  rug c=teal a=cream f=navy                                  # Area Rug Large
+A162  1.65x0.48x0.04  runner c=burgundy                                          # Bed Runner
+A163  1.27x0.20x0.49  pillows                                                    # Decorative Pillow Set
+A164  0.62x0.42x0.26  folded n=4 c=mint                                          # Guest Linen Folded Set
+A165  1.02x0.13x1.58  robe                                                       # Guest Bathrobe Hanging
+A166  1.06x0.59x1.13  vanity c=teal a=mint                                       # Bathroom Vanity Single
+A167  1.71x0.59x1.13  vanity c=navy a=sky n=2                                    # Bathroom Vanity Double
+A168  0.75x0.45x0.97  pedestal_sink                                              # Bathroom Sink Pedestal
+A169  0.64x0.83x0.90  toilet c=mint                                              # Bathroom Toilet Standard
+A170  1.11x0.83x1.23  toilet c=sky bars                                          # Bathroom Toilet Accessible
+A171  1.08x0.12x2.10  shower                                                     # Bathroom Shower Glass
+A172  1.72x0.06x2.04  shower curtain                                             # Bathroom Shower Curtain
+A173  1.70x0.78x0.81  bathtub c=teal                                             # Bathroom Bathtub
+A174  0.74x0.08x0.66  towels                                                     # Bathroom Towel Rack
+A175  0.78x0.30x0.99  towels shelf                                               # Bathroom Towel Shelf
+A176  0.82x0.07x0.94  mirror lit c=white                                         # Bathroom Mirror Lit
+A177  0.18x0.18x0.70  sconce                                                     # Bathroom Wall Sconce
+A178  0.36x0.36x0.06  small kind=scale                                           # Bathroom Scale
+A179  0.41x0.17x0.67  hairdryer c=coral                                          # Hair Dryer Wall Mount
+A180  0.55x0.32x0.20  small kind=tray on=soap c=walnut                           # Toiletry Tray
+A181  0.62x0.42x0.16  small kind=tray on=meal c=oak                              # Room Service Tray
+A182  0.34x0.26x0.20  small kind=phone c=cream                                   # Guest Telephone
+A183  0.25x0.13x0.16  small kind=alarm c=coral                                   # Alarm Clock
+A184  0.25x0.32x1.30  ironing                                                    # Ironing Board Folded
+A185  0.72x0.45x0.58  luggage_stand bag                                          # Suitcase Stand
+A186  1.28x0.67x0.95  counter c=teal a=wood ledge on=reception                   # Reception Desk Single
+A187  2.18x0.67x0.95  counter c=teal a=wood ledge on=reception                   # Reception Desk Double
+A188  2.78x0.86x0.98  counter c=burgundy a=walnut ledge on=reception top=white   # Reception Desk Grand
+A189  1.94x0.62x0.92  cabinet doors=4 c=wood a=oak top=cream                     # Reception Back Counter
+A190  1.20x0.31x1.65  shelf c=walnut goods=gift+book n=5 back=wood cap=gold      # Reception Key Cabinet
+A191  0.85x0.71x0.95  counter c=navy a=wood ledge on=book                        # Concierge Desk
+A192  0.85x0.69x0.95  counter c=coral a=wood ledge on=book                       # Bell Desk
+A193  0.85x0.55x1.17  counter c=walnut a=oak on=book                             # Host Podium Lobby
+A194  1.81x0.87x1.15  sofa c=coral n=2 f=gold                                    # Lobby Sofa Two Seat
+A195  2.46x0.87x1.15  sofa c=teal n=3 f=gold                                     # Lobby Sofa Three Seat
+A196  2.10x0.80x1.12  curved c=mustard                                           # Lobby Sofa Curved
+A197  0.91x0.72x1.24  sofa c=burgundy tuft f=gold                                # Lobby Armchair Classic
+A198  0.91x0.72x1.14  sofa c=sky f=steel                                         # Lobby Armchair Modern
+A199  0.91x1.09x1.14  lounger c=teal f=walnut a=mustard                          # Lobby Lounge Chair
+A200  1.10x0.62x0.50  table c=white f=gold panel on=magazines                    # Lobby Coffee Table
+A201  0.62x0.62x0.59  table round c=white f=gold on=flowers                      # Lobby Side Table
+A202  1.45x0.38x0.85  table c=walnut f=gold shelf on=flowers                     # Lobby Console Table
+A203  2.40x1.70x0.04  rug c=burgundy a=gold f=navy                               # Lobby Rug Large
+A204  0.87x0.87x1.28  chandelier z=0.77                                          # Lobby Chandelier
+A205  0.56x0.56x1.82  lamp f=gold                                                # Lobby Floor Lamp
+A206  0.62x0.62x0.59  lamp a=teal                                                # Lobby Table Lamp
+A207  0.56x0.56x1.17  plant kind=fan c=white                                     # Lobby Planter Tall
+A208  0.76x0.76x0.89  plant kind=low c=teal                                      # Lobby Planter Low
+A209  1.18x0.94x2.14  plant kind=tree c=terracotta                               # Lobby Indoor Tree
+A210  1.24x1.24x1.12  fountain                                                   # Lobby Fountain Small
+A211  1.06x1.35x1.77  cart kind=luggage gold c=burgundy                          # Luggage Cart Brass
+A212  0.99x1.22x1.77  cart kind=luggage c=charcoal                               # Luggage Cart Modern
+A213  1.06x1.35x1.77  cart kind=luggage gold c=burgundy cover=teal               # Bell Cart Covered
+A214  1.56x0.32x1.04  queue rope c=burgundy f=gold                               # Queue Rope Brass
+A215  1.56x0.32x1.04  queue rope c=red f=black                                   # Queue Rope Black
+A216  1.56x0.32x1.04  queue belt c=blue f=steel                                  # Queue Stanchion Retractable
+A217  0.58x0.21x1.50  totem c=navy                                               # Directory Stand
+A218  0.55x0.45x1.44  totem c=teal screen                                        # Lobby Information Kiosk
+A219  0.55x0.45x1.25  totem c=coral screen=key                                   # Self Check In Kiosk
+A220  0.40x0.34x0.16  card_station                                               # Key Card Encoder Station
+A221  0.52x0.30x0.56  monitor keys z=0.33                                        # Front Desk Computer
+A222  0.34x0.24x0.20  small kind=phone c=charcoal                                # Front Desk Telephone
+A223  0.42x0.30x0.18  handle_tray                                                # Document Tray Front Desk
+A224  0.80x0.32x1.25  rack c=oak                                                 # Brochure Rack
+A225  0.80x0.32x1.25  rack c=walnut                                              # Magazine Rack
+A226  0.80x0.36x1.25  rack c=teal                                                # Newspaper Stand
+A227  0.44x0.44x0.66  umbrella_stand                                             # Umbrella Stand
+A228  1.15x0.44x1.55  coat_rack                                                  # Coat Check Rack
+A229  1.55x0.56x1.06  bench c=teal f=gold                                        # Public Bench Upholstered
+A230  1.55x0.52x0.80  bench c=oak f=charcoal slats                               # Public Bench Wood
+A231  0.62x0.62x0.59  table round c=oak f=charcoal                               # Public Side Table
+A232  0.50x0.36x0.76  totem c=mustard screen=charge                              # Public Charging Station
+A233  0.44x0.44x0.64  bin c=charcoal a=gold                                      # Lobby Waste Bin
+A234  0.44x0.45x0.64  bin c=teal a=green                                         # Lobby Recycling Bin
+A235  0.45x0.46x1.26  dispenser kind=juice c=sky n=1 low=0.55                    # Public Water Dispenser
+A236  0.90x0.50x0.90  cabinet doors=2 c=walnut a=teal on=coffee                  # Public Coffee Station
+A237  0.45x0.32x1.05  sign stand icon=person+list c=coral                        # Guest Feedback Stand
+A238  0.68x0.68x0.20  clock z=0.34                                               # Lobby Clock
+A239  0.64x0.64x1.08  sculpture plinth kind=vase c=white                         # Lobby Art Pedestal
+A240  0.64x0.64x1.08  sculpture plinth kind=loop c=walnut                        # Lobby Sculpture Plinth
+A241  0.58x0.21x1.50  totem c=burgundy                                           # Wayfinding Totem
+A242  0.53x0.53x0.80  plant kind=flowers c=teal                                  # Lobby Floral Arrangement
+A243  1.75x0.08x1.75  screen kind=fold c=mint a=cream n=4                        # Lobby Partition Screen
+A244  1.55x0.45x1.03  fireplace                                                  # Lobby Fireplace Electric
+A245  1.45x0.82x0.88  piano                                                      # Lobby Piano
+A246  0.80x0.80x0.79  table c=coral cloth set=2 on=flowers                       # Restaurant Dining Table Two
+A247  1.25x0.85x0.79  table c=teal cloth set=4 on=flowers                        # Restaurant Dining Table Four
+A248  1.80x0.90x0.79  table c=mustard cloth set=6 on=flowers                     # Restaurant Dining Table Six
+A249  1.65x0.63x1.15  sofa c=burgundy n=3 armless tuft                           # Restaurant Banquette Straight
+A250  1.83x1.40x1.15  corner_sofa c=burgundy                                     # Restaurant Banquette Corner
+A251  0.48x0.50x1.05  chair c=coral f=walnut                                     # Restaurant Chair Upholstered
+A252  0.48x0.50x1.05  chair c=oak f=walnut slats                                 # Restaurant Chair Wood
+A253  0.94x0.55x1.29  counter c=walnut a=oak on=book                             # Restaurant Host Stand
+A254  1.53x0.76x0.99  counter c=wood a=oak on=dishes                             # Restaurant Service Station
+A255  1.53x0.76x0.99  counter c=teal a=wood on=buffet                            # Restaurant Buffet Counter
+A256  1.53x0.76x0.92  counter c=wood a=coral on=buffet lamps                     # Buffet Hot Well
+A257  1.53x0.76x0.92  counter c=wood a=sky on=buffet food=cold                   # Buffet Cold Well
+A258  1.40x0.03x1.15  guard                                                      # Buffet Sneeze Guard
+A259  0.58x0.34x1.22  dispenser low=0.5                                          # Breakfast Cereal Dispenser
+A260  0.58x0.43x1.22  dispenser kind=juice low=0.5                               # Breakfast Juice Dispenser
+A261  0.44x0.48x0.67  urn c=coral                                                # Coffee Urn Station
+A262  0.65x0.45x0.72  basket_table                                               # Bread Basket Display
+A263  1.05x0.55x1.45  display_case c=wood goods=cake                             # Dessert Display Case
+A264  1.53x0.76x0.99  counter c=walnut a=wood on=cocktail foot top=oak           # Bar Counter Straight
+A265  1.45x0.96x0.99  corner_counter c=walnut a=wood top=oak                     # Bar Counter Corner
+A266  1.10x0.48x1.80  shelf c=walnut goods=bottle+glassware n=4 back=dark cap=gold # Bar Back Shelf
+A267  1.05x0.30x1.45  shelf c=wood goods=bottle n=4 back=teal                    # Bar Bottle Display
+A268  0.48x0.50x1.05  chair stool back c=coral f=gold                            # Bar Stool Upholstered
+A269  0.48x0.50x1.05  chair stool back c=oak f=walnut                            # Bar Stool Wood
+A270  0.72x0.72x1.12  table round c=oak f=charcoal on=flowers                    # Cocktail Table High
+A271  1.05x0.30x1.45  rack_bottles                                               # Wine Rack
+A272  0.78x0.75x1.90  fridge glass c=black goods=bottle                          # Wine Refrigerator
+A273  0.30x0.27x0.56  tap_tower                                                  # Beer Tap Tower
+A274  1.53x0.76x0.99  counter c=steel a=teal on=cocktail top=steel               # Cocktail Prep Station
+A275  1.53x0.76x1.03  ice_bin                                                    # Ice Bin
+A276  1.20x0.65x0.92  counter c=steel a=grey top=oak on=prep                     # Kitchen Prep Table
+A277  0.84x0.75x0.93  machine kind=range c=steel                                 # Kitchen Range
+A278  0.82x0.82x1.05  machine kind=oven c=steel                                  # Kitchen Oven
+A279  0.84x0.75x0.95  machine kind=griddle c=steel                               # Kitchen Griddle
+A280  0.84x0.83x1.07  machine kind=fryer c=steel                                 # Kitchen Fryer
+A281  0.86x0.45x0.46  machine kind=oven c=coral                                  # Kitchen Salamander
+A282  0.78x0.75x1.90  fridge c=steel a=white                                     # Kitchen Refrigerator Upright
+A283  0.78x0.75x1.90  fridge c=steel a=sky freezer                               # Kitchen Freezer Upright
+A284  1.53x0.76x0.92  counter c=steel a=grey top=steel on=sink n=3               # Kitchen Sink Triple
+A285  0.82x0.82x0.86  machine kind=washer c=steel                                # Dishwasher Commercial
+A286  1.10x0.48x1.80  shelf c=steel goods=plates+glassware n=4                   # Dish Rack
+A287  1.53x0.76x0.90  counter c=steel a=slate top=steel on=pass                  # Pass Counter
+A288  0.78x0.75x1.90  shelf c=steel goods=food n=4 back=coral cap=steel          # Food Warmer Cabinet
+A289  0.72x0.73x1.45  cabinet doors=2 c=steel a=coral metal=charcoal vents       # Room Service Hot Box
+A290  0.65x0.45x0.72  tray_stand                                                 # Serving Tray Stand
+A291  1.08x1.30x1.05  cart kind=house c=teal a=mint                              # Housekeeping Cart Standard
+A292  0.88x1.05x1.05  cart kind=house c=coral a=cream                            # Housekeeping Cart Compact
+A293  1.08x1.30x1.05  cart kind=house c=burgundy a=cream lux gold                # Housekeeping Cart Luxury
+A294  1.04x1.30x1.04  cart kind=bin c=white a=teal load=linen mark=teal          # Linen Cart Clean
+A295  1.04x1.30x1.04  cart kind=bin c=slate a=coral load=linen mark=red          # Linen Cart Soiled
+A296  0.52x0.48x0.74  bin round c=sand a=wood load                               # Laundry Hamper
+A297  0.40x0.40x1.04  cleaner kind=upright c=coral                               # Vacuum Upright
+A298  0.60x0.40x1.04  cleaner kind=canister c=red                                # Vacuum Canister
+A299  0.52x0.34x0.60  cleaner kind=mop                                           # Mop Bucket Wringer
+A300  0.48x0.26x0.46  small kind=caddy on=spray c=teal                           # Janitorial Caddy
+A301  1.10x0.48x1.80  shelf c=steel goods=tub+tin n=4 f=blue                     # Cleaning Chemical Rack
+A302  1.10x0.52x1.80  cabinet doors=2 c=slate a=mint                             # Cleaning Supply Cabinet
+A303  0.72x0.48x1.80  shelf c=oak goods=linen n=4                                # Linen Shelf Single
+A304  1.45x0.48x1.80  shelf c=oak goods=linen n=5                                # Linen Shelf Double
+A305  0.82x1.00x1.05  machine kind=drum c=white a=teal                           # Laundry Washer Commercial
+A306  0.82x1.00x1.05  machine kind=drum c=white a=coral dry                      # Laundry Dryer Commercial
+A307  1.50x0.72x0.90  counter c=white a=mint top=oak on=linen                    # Laundry Folding Table
+A308  0.72x0.73x1.45  press                                                      # Ironing Press
+A309  0.52x0.48x0.74  bin c=sky a=white load                                     # Laundry Sorting Bin
+A310  0.58x0.34x1.22  dispenser c=white low=0.45 n=2                             # Laundry Detergent Dispenser
+A311  1.55x0.72x1.67  workbench                                                  # Maintenance Workbench
+A312  1.10x0.52x1.80  cabinet drawers=6 c=red a=coral metal=steel                # Maintenance Tool Cabinet
+A313  0.65x0.45x0.72  pegboard                                                   # Maintenance Pegboard
+A314  1.10x0.48x1.80  shelf c=slate goods=tub+crate n=5 f=mustard                # Maintenance Parts Shelf
+A315  0.48x0.26x0.46  toolbox c=red a=coral                                      # Maintenance Toolbox
+A316  0.53x0.12x1.65  ladder lean                                                # Portable Ladder Folded
+A317  0.53x0.12x1.20  ladder                                                     # Step Ladder
+A318  0.40x0.40x1.04  cleaner kind=buffer c=teal                                 # Floor Buffer
+A319  0.60x0.06x0.70  wet_sign                                                   # Wet Floor Sign
+A320  1.04x1.30x0.27  cart kind=flat c=blue nohandle                             # Utility Cart Flatbed
+A321  1.04x1.30x1.04  cart kind=shelves c=teal a=steel load=crate                # Service Trolley
+A322  1.04x1.30x1.04  cart kind=meal c=walnut gold                               # Room Service Cart
+A323  1.04x1.30x1.04  cart kind=bin c=charcoal a=slate load=waste mark=coral     # Waste Cart
+A324  1.04x1.30x1.04  cart kind=bin c=green a=leaf load=waste mark=green         # Recycling Cart
+A325  0.52x0.48x0.74  bin c=charcoal a=slate mark=square                         # Trash Bin Backhouse
+A326  0.52x0.48x0.74  bin c=blue a=green                                         # Recycling Bin Backhouse
+A327  1.10x0.48x1.16  bin c=forest a=mustard                                     # Compactor Bin
+A328  1.10x0.92x0.22  pallet                                                     # Service Pallet
+A329  0.64x0.27x1.25  handtruck                                                  # Hand Truck
+A330  1.04x1.30x0.27  cart kind=flat c=mustard nohandle                          # Platform Dolly
+A331  0.50x0.22x0.55  bumper                                                     # Loading Dock Bumper
+A332  1.40x1.83x0.55  ramp c=concrete rails                                      # Loading Dock Ramp
+A333  1.10x0.48x1.80  shelf c=orange goods=crate n=4 f=blue                      # Storage Rack Heavy
+A334  1.10x0.48x1.80  shelf c=steel goods=crate+tub n=4                          # Storage Rack Light
+A335  1.10x0.48x1.80  shelf c=steel goods=food+tub n=4 f=sky                     # Cold Storage Shelf
+A336  1.10x0.48x1.80  shelf c=steel goods=tin+crate n=4 f=mustard                # Dry Goods Shelf
+A337  1.10x0.48x1.80  shelf c=steel goods=plates+tin n=4                         # Kitchen Utility Shelf
+A338  1.10x0.52x1.80  lockers n=4 c=teal a=mint                                  # Staff Locker Bank
+A339  0.48x0.50x0.46  bench c=oak f=slate slats                                  # Staff Bench
+A340  0.38x0.23x0.55  time_clock                                                 # Time Clock Station
+A341  0.32x0.32x0.18  camera dome                                                # Security Camera Dome
+A342  0.20x0.42x0.35  camera                                                     # Security Camera Bullet
+A343  1.30x0.65x0.80  desk c=slate f=charcoal on=monitors                        # Security Monitor Desk
+A344  1.10x0.52x1.80  cabinet doors=2 c=white a=cream sign=cross                 # First Aid Cabinet
+A345  0.24x0.24x0.62  extinguisher                                               # Fire Extinguisher Wall
+A346  1.35x0.56x1.26  gym kind=treadmill c=coral                                 # Treadmill
+A347  1.04x0.52x1.30  gym kind=elliptical c=teal                                 # Elliptical Trainer
+A348  0.68x0.20x1.21  gym kind=bike c=coral                                      # Stationary Bike
+A349  1.83x0.56x0.55  gym kind=rower c=teal                                      # Rowing Machine
+A350  1.40x0.60x1.05  gym kind=weights c=coral                                   # Weight Bench
+A351  1.00x0.42x1.40  gym kind=dumbbells                                         # Dumbbell Rack
+A352  1.00x0.42x1.43  gym kind=mats                                              # Yoga Mat Rack
+A353  1.00x0.48x1.12  gym kind=balls                                             # Exercise Ball Rack
+A354  2.50x0.08x1.85  mirror_wall                                                # Gym Mirror Wall
+A355  0.52x0.46x1.37  dispenser kind=juice c=mint n=2 low=0.5                    # Gym Water Station
+A356  0.72x1.85x0.84  gym kind=massage c=mint                                    # Spa Massage Table
+A357  0.62x1.52x1.30  gym kind=treatment c=mint                                  # Spa Treatment Chair
+A358  1.10x0.48x1.80  towels stand                                               # Spa Towel Warmer
+A359  1.00x0.42x1.40  shelf c=oak goods=tub+bottle n=4 back=mint                 # Spa Product Shelf
+A360  0.68x1.78x1.10  lounger c=lilac f=oak a=white                              # Spa Relaxation Lounger
+A361  0.60x0.60x0.55  table round c=oak f=mint on=flowers                        # Spa Side Table
+A362  1.45x0.52x1.01  bench c=oak f=wood slats tiers                             # Sauna Bench
+A363  1.45x0.52x1.01  bench c=white f=sky tiers                                  # Steam Room Bench
+A364  0.74x1.78x1.18  lounger c=white f=oak a=coral name=PoolFrame               # Pool Lounge Chair
+A365  0.60x0.60x0.50  table round c=white f=oak                                  # Pool Side Table
+A366  1.10x0.48x1.80  shelf c=white goods=linen n=4 back=water cap=teal          # Pool Towel Station
+A367  1.70x0.92x0.80  table c=oak f=charcoal panel                               # Conference Table Small
+A368  2.80x1.15x0.80  table c=walnut f=charcoal panel                            # Conference Table Large
+A369  0.48x0.50x1.05  chair office c=navy                                        # Conference Chair
+A370  0.72x0.54x1.16  counter c=walnut a=navy on=book                            # Conference Podium
+A371  2.02x0.08x1.23  screen kind=projector                                      # Presentation Screen
+A372  1.92x0.09x1.22  screen kind=board                                          # Conference Whiteboard
+A373  1.44x1.44x0.80  table round c=burgundy cloth set=6 on=flowers              # Event Banquet Table Round
+A374  1.70x0.92x0.80  table c=burgundy cloth set=6                               # Event Banquet Table Rectangular
+A375  0.48x0.50x1.05  chair c=burgundy f=gold band=gold                          # Event Banquet Chair
+A376  1.80x1.81x0.20  stage                                                      # Portable Stage Module
+A377  1.80x1.80x0.07  dance                                                      # Dance Floor Module
+A378  1.82x0.42x1.82  screen kind=fold c=navy a=lilac n=3                        # Event Divider Panel
+A379  0.70x0.48x1.80  av_rack                                                    # AV Equipment Rack
+A380  1.70x0.92x0.82  table c=forest f=walnut on=chess                           # Lounge Game Table
+A381  0.82x0.08x0.62  art kind=landscape                                         # Framed Art Landscape
+A382  0.82x0.08x0.62  art kind=abstract f=charcoal                               # Framed Art Abstract
+A383  0.82x0.08x0.62  art kind=building f=walnut                                 # Framed Art Architectural
+A384  0.82x0.08x0.62  art kind=botanical f=oak                                   # Framed Art Botanical
+A385  0.82x0.08x0.62  art kind=culture f=burgundy                                # Framed Art Local Culture
+A386  0.46x0.46x0.65  sculpture wall                                             # Wall Sculpture Brass
+A387  0.46x0.46x0.65  sculpture                                                  # Table Sculpture Stone
+A388  0.32x0.32x0.68  small kind=vase c=teal                                     # Decorative Vase Tall
+A389  0.32x0.32x0.40  small kind=vase c=coral                                    # Decorative Vase Small
+A390  0.40x0.24x0.20  small kind=books                                           # Book Stack Decorative
+A391  0.37x0.12x0.38  small kind=candles                                         # Decorative Candle Set
+A392  0.63x0.63x0.60  clock c=walnut a=cream                                     # Wall Clock Classic
+A393  0.56x0.56x0.19  clock c=charcoal a=white square                            # Wall Clock Modern
+A394  0.32x0.32x0.18  clock table c=gold                                         # Table Clock
+A395  0.30x0.30x0.42  plant c=terracotta                                         # Potted Plant Small
+A396  0.48x0.48x0.68  plant kind=fan c=teal                                      # Potted Plant Medium
+A397  0.70x0.70x0.99  plant kind=tree c=cream                                    # Potted Plant Large
+A398  0.48x0.48x0.76  plant kind=flowers c=sky                                   # Flower Arrangement Table
+A399  0.70x0.70x0.99  plant kind=flowers c=gold                                  # Flower Arrangement Grand
+A400  0.40x0.24x0.20  small kind=books paper                                     # Magazine Stack
+A401  0.40x0.24x0.20  small kind=books paper                                     # Brochure Stack
+A402  0.51x0.06x0.27  sign icon=number c=gold a=dark frame=walnut                # Room Number Plaque Brass
+A403  0.46x0.05x0.22  sign icon=number c=teal a=white                            # Room Number Plaque Modern
+A404  0.46x0.05x0.22  sign icon=arrow+list c=navy a=white                        # Directional Sign Wall
+A405  0.46x0.06x0.40  sign icon=arrowl+list+arrow c=navy a=glow hang             # Directional Sign Ceiling
+A406  0.46x0.05x0.22  sign icon=exit+arrow c=green a=white                       # Emergency Exit Sign
+A407  0.46x0.05x0.22  sign icon=no c=white a=red frame=red                       # No Smoking Sign
+A408  0.46x0.05x0.22  sign icon=person+no c=slate a=mustard                      # Staff Only Sign
+A409  0.62x0.04x0.72  floor_plaque                                               # Floor Directory Plaque
+A410  0.42x0.28x1.26  sign stand icon=list c=cream a=burgundy frame=walnut       # Restaurant Menu Stand
+A411  0.80x0.04x0.56  sign icon=list c=black a=white frame=wood                  # Bar Menu Board
+A412  0.46x0.04x0.22  sign icon=lotus+list c=lilac a=white                       # Spa Sign
+A413  0.46x0.04x0.22  sign icon=gym+list c=coral a=white                         # Gym Sign
+A414  0.46x0.04x0.22  sign icon=meeting+list c=blue a=white                      # Conference Room Sign
+A415  0.16x0.04x0.30  sign icon=moon c=navy a=mustard                            # Do Not Disturb Hanger
+A416  0.16x0.04x0.30  sign icon=broom c=mint a=walnut                            # Housekeeping Door Tag
+A417  0.09x0.06x0.006  small kind=card                                            # Key Card Prop
+A418  0.13x0.10x0.10  small kind=cup c=coral                                     # Coffee Cup Prop
+A419  0.10x0.10x0.14  small kind=tumbler                                         # Water Glass Prop
+A420  0.10x0.10x0.14  small kind=wineglass                                       # Wine Glass Prop
+A421  0.36x0.36x0.12  small kind=bowl                                            # Fruit Bowl
+A422  0.36x0.36x0.03  small kind=tray c=walnut                                   # Decorative Tray
+A423  0.34x0.24x0.23  folded n=4 c=coral                                         # Folded Towel Stack
+A424  0.31x0.07x0.18  small kind=tray on=soap c=oak                              # Toiletry Bottle Set
+A425  0.34x0.33x0.33  bin round c=mint a=white                                   # Small Waste Basket
+A426  3.20x0.93x3.00  facade kind=entrance                                       # Hotel Facade Entrance Module
+A427  2.60x0.35x3.00  facade kind=bay c=cream a=teal                             # Hotel Facade Window Bay Module
+A428  2.60x1.00x3.00  facade kind=balcony c=sand a=coral                         # Hotel Facade Balcony Module
+A429  1.95x1.95x3.36  facade kind=tower c=cream                                  # Hotel Facade Corner Tower
+A430  1.80x1.23x0.64  steps n=4                                                  # Exterior Entrance Steps
+A431  1.40x2.79x0.68  ramp c=stone rails                                         # Exterior Accessible Ramp
+A432  1.00x1.00x0.09  floor style=bricks c=concrete a=stone                      # Sidewalk Paver Module
+A433  1.60x0.34x0.22  strip c=concrete a=stone n=2 stripe=mustard                # Road Curb Module
+A434  0.36x0.35x2.78  street_lamp                                                # Street Lamp Hotel
+A435  0.28x0.28x0.72  bollard                                                    # Exterior Bollard
+A436  1.42x0.48x1.05  bench c=oak f=charcoal slats                               # Outdoor Bench
+A437  0.76x1.78x1.18  lounger c=mint f=walnut a=mustard                          # Outdoor Lounge Chair
+A438  0.80x0.80x0.80  table round c=teal f=charcoal on=flowers                   # Outdoor Cafe Table
+A439  0.48x0.50x1.05  chair c=teal f=charcoal slats                              # Outdoor Cafe Chair
+A440  0.74x0.75x1.06  plant c=cream                                              # Planter Exterior Large
+A441  1.12x0.46x0.72  plant box c=wood a=oak                                     # Planter Exterior Rectangular
+A442  1.60x0.42x0.75  hedge                                                      # Hedge Straight
+A443  1.67x1.25x0.75  hedge corner                                               # Hedge Corner
+A444  0.86x0.87x1.61  tree blossom                                               # Ornamental Tree Small
+A445  1.32x1.34x2.47  tree                                                       # Ornamental Tree Large
+A446  1.90x1.90x1.17  fountain                                                   # Fountain Courtyard
+A447  1.60x0.42x2.10  fountain wall                                              # Water Feature Wall
+A448  1.25x0.34x0.58  bike_rack                                                  # Bike Rack
+A449  0.72x0.55x1.16  counter c=burgundy a=gold on=book                          # Valet Podium
+A450  0.46x0.04x0.22  sign icon=taxi c=mustard a=dark frame=charcoal             # Taxi Dropoff Sign
+A451  0.69x0.31x1.60  person c=navy legs=navy wear=tie carry=briefcase cut=short a=coral # Guest Businessman
+A452  0.72x0.32x1.64  person c=charcoal legs=charcoal wear=skirt+collar carry=briefcase cut=bob a=white skin=skin3 hair=hair2 # Guest Businesswoman
+A453  0.67x0.37x1.70  person c=mustard legs=sand short shins=skin1 hat=sun hatc=sand carry=camera cut=short hair=hair4 # Guest Tourist Man
+A454  0.72x0.35x1.71  person c=coral legs=white short shins=skin2 hat=sun hatc=cream carry=camera cut=long hair=hair2 skin=skin2 # Guest Tourist Woman
+A455  0.65x0.44x1.74  person c=green legs=olive carry=pack hat=band hatc=coral cut=short skin=skin4 hair=hair1 # Guest Backpacker Man
+A456  0.60x0.45x1.80  person c=lilac legs=navy carry=pack cut=tail skin=skin2 hair=hair3 # Guest Backpacker Woman
+A457  0.68x0.35x1.81  person c=blue legs=charcoal cut=quiff hair=hair3 carry=phone # Guest Couple Partner A
+A458  0.64x0.31x1.60  person c=pink legs=white wear=skirt cut=long skin=skin3 hair=hair1 # Guest Couple Partner B
+A459  0.75x0.32x1.64  person c=olive legs=walnut carry=tote cut=short beard hair=hair2 girth=1.08 # Guest Family Parent A
+A460  0.74x0.32x1.68  person c=mint legs=navy carry=tote cut=tail hair=hair4     # Guest Family Parent B
+A461  0.44x0.28x1.27  person c=red legs=blue short shins=skin2 carry=childpack age=child cut=quiff skin=skin2 hair=hair2 # Guest Child Boy
+A462  0.49x0.29x1.32  person c=mustard legs=lilac wear=skirt carry=childpack age=child cut=bun hair=hair3 shins=skin1 # Guest Child Girl
+A463  0.62x0.33x1.57  person c=olive legs=walnut carry=cane age=elder cut=bald hair=hair5 girth=1.08 a=cream wear=collar # Guest Elderly Man
+A464  0.67x0.31x1.58  person c=lilac legs=purple carry=cane age=elder cut=bun hair=hair5 wear=skirt+scarf a=cream skin=skin2 # Guest Elderly Woman
+A465  0.64x0.31x1.60  person c=black legs=black wear=bow carry=phone a=red cut=quiff skin=skin4 hair=hair1 # Guest VIP Man
+A466  0.59x0.35x1.67  person c=burgundy legs=burgundy wear=skirt+scarf carry=gold a=gold cut=bun skin=skin3 hair=hair1 # Guest VIP Woman
+A467  0.63x0.39x1.68  person c=orange legs=white carry=phone cut=quiff hair=hair3 hat=band hatc=teal # Guest Influencer Man
+A468  0.68x0.39x1.70  person c=pink legs=sky carry=phone cut=long hair=hair4 wear=belt # Guest Influencer Woman
+A469  0.74x0.34x1.74  person c=slate legs=charcoal carry=laptop cut=short beard skin=skin2 hair=hair1 # Guest Long Stay Man
+A470  0.69x0.34x1.78  person c=teal legs=slate carry=laptop cut=bob hair=hair2 a=cream wear=scarf # Guest Long Stay Woman
+A471  0.63x0.35x1.81  person c=red legs=navy carry=case hat=cap hatc=navy cut=short hair=hair2 # Guest Budget Traveler Man
+A472  0.60x0.31x1.61  person c=mustard legs=teal carry=case cut=tail hair=hair1 skin=skin4 # Guest Budget Traveler Woman
+A473  0.68x0.35x1.67  person c=white legs=sand wear=scarf a=gold carry=case cut=quiff hair=hair5 skin=skin2 # Guest Luxury Traveler Man
+A474  0.73x0.32x1.67  person c=purple legs=purple wear=skirt+flower carry=gold hat=sun hatc=white cut=long hair=hair3 # Guest Luxury Traveler Woman
+A475  0.66x0.33x1.70  person c=sky legs=navy wear=tie+badge a=navy carry=clipboard cut=short skin=skin5 hair=hair1 # Guest Conference Attendee Man
+A476  0.61x0.37x1.77  person c=coral legs=charcoal wear=badge+collar a=white carry=clipboard cut=bob hair=hair1 skin=skin1 # Guest Conference Attendee Woman
+A477  0.66x0.34x1.78  person c=white legs=sky wear=flower+bow a=coral cut=quiff hair=hair2 skin=skin3 # Guest Honeymooner A
+A478  0.72x0.38x1.84  person c=white legs=white wear=skirt+flower hat=band hatc=pink cut=long hair=hair2 # Guest Honeymooner B
+A479  0.69x0.31x1.61  person c=blue legs=sand carry=cane cut=short hair=hair4 skin=skin2 # Guest Accessible Traveler Man
+A480  0.68x0.32x1.65  person c=green legs=navy carry=cane cut=tail hair=hair1 skin=skin5 # Guest Accessible Traveler Woman
+A481  0.60x0.37x1.67  person c=teal legs=charcoal wear=tie+badge a=gold cut=short hair=hair2 # Receptionist Man
+A482  0.64x0.38x1.71  person c=teal legs=charcoal wear=skirt+scarf+badge a=gold cut=bun hair=hair1 skin=skin3 # Receptionist Woman
+A483  0.70x0.37x1.77  person c=burgundy legs=charcoal wear=tie+badge a=gold cut=quiff hair=hair1 skin=skin4 # Concierge Man
+A484  0.75x0.34x1.77  person c=burgundy legs=charcoal wear=skirt+scarf+badge a=gold cut=bob hair=hair3 # Concierge Woman
+A485  0.70x0.35x1.89  person c=red legs=black wear=belt+badge hat=pillbox hatc=red cut=short hair=hair2 skin=skin2 # Bellhop Man
+A486  0.56x0.34x1.67  person c=red legs=black wear=belt+badge hat=pillbox hatc=red cut=bob hair=hair4 # Bellhop Woman
+A487  0.61x0.32x1.64  person c=lilac legs=slate wear=apron+badge a=white short cut=short hair=hair1 skin=skin3 # Housekeeper Man
+A488  0.67x0.32x1.67  person c=lilac legs=slate wear=skirt+apron a=white short cut=bun hair=hair2 skin=skin2 carry=towel # Housekeeper Woman
+A489  0.72x0.33x1.88  person c=white legs=charcoal wear=apron+scarf a=coral hat=chef hatc=white cut=short hair=hair1 beard girth=1.1 # Chef Man
+A490  0.67x0.34x1.92  person c=white legs=charcoal wear=apron+scarf a=teal hat=chef hatc=white cut=bob hair=hair2 skin=skin4 # Chef Woman
+A491  0.62x0.34x1.77  person c=white legs=black wear=bow+apron a=black carry=tray cut=quiff hair=hair4 # Waiter Man
+A492  0.68x0.35x1.81  person c=white legs=black wear=bow+apron a=black carry=tray cut=tail hair=hair1 skin=skin3 # Waiter Woman
+A493  0.64x0.34x1.63  person c=charcoal legs=black wear=bow+belt a=mustard short cut=short beard hair=hair2 skin=skin2 # Bartender Man
+A494  0.70x0.32x1.64  person c=charcoal legs=black wear=bow+belt a=mustard short cut=tail hair=hair4 # Bartender Woman
+A495  0.65x0.32x1.67  person c=orange legs=navy wear=belt carry=pouch hat=helmet hatc=mustard cut=short hair=hair1 skin=skin4 girth=1.06 # Maintenance Technician Man
+A496  0.60x0.36x1.74  person c=orange legs=navy wear=belt carry=pouch hat=helmet hatc=mustard cut=tail hair=hair2 # Maintenance Technician Woman
+A497  0.65x0.34x1.74  person c=navy legs=black wear=tie+belt+badge a=black carry=radio hat=peaked hatc=navy cut=short hair=hair1 skin=skin5 girth=1.08 # Security Officer Man
+A498  0.71x0.34x1.77  person c=navy legs=black wear=tie+belt+badge a=black carry=radio hat=peaked hatc=navy cut=bob hair=hair3 # Security Officer Woman
+A499  0.77x0.35x1.81  person c=charcoal legs=charcoal wear=tie+badge a=burgundy carry=clipboard cut=quiff hair=hair5 skin=skin2 # Hotel Manager Man
+A500  0.62x0.31x1.61  person c=charcoal legs=charcoal wear=skirt+scarf+badge a=burgundy carry=clipboard cut=bun hair=hair2 # Hotel Manager Woman
+A501  1.85x1.55x2.30  cab                                                        # Passenger Elevator Cab Standard
+A502  1.85x1.55x2.30  cab c=walnut a=gold mat=navy                               # Passenger Elevator Cab Premium
+A503  1.85x1.55x2.30  cab c=mint a=white mat=teal low                            # Passenger Elevator Cab Accessible
+A504  2.05x1.75x2.35  cab c=steel a=grey heavy mat=slate                         # Service Elevator Cab Standard
+A505  2.05x1.75x2.35  cab c=grey a=mustard heavy mat=black                       # Service Elevator Cab Heavy Duty
+A506  1.48x0.19x2.36  elevator c=steel a=sky                                     # Elevator Landing Doors Single
+A507  2.03x0.19x2.36  elevator c=gold a=teal                                     # Elevator Landing Doors Double
+A508  0.62x0.57x1.13  button_panel kind=indicator side                           # Elevator Hall Indicator
+A509  0.62x0.47x0.89  button_panel kind=indicator c=walnut                       # Elevator Interior Indicator
+A510  0.83x0.52x0.81  button_panel kind=call                                     # Elevator Call Panel
+A511  1.23x2.29x1.36  stair c=grey a=concrete style=metal                        # Standard Stair Straight
+A512  1.23x2.29x1.36  stair c=grey a=concrete turn                               # Standard Stair L Turn
+A513  1.23x2.29x1.36  stair c=grey a=concrete double style=metal                 # Standard Stair Double Flight
+A514  1.23x2.29x1.36  stair c=grey a=slate style=metal gate                      # Secure Stair Flight
+A515  1.09x2.29x1.36  stair c=slate a=charcoal style=service                     # Service Stair Flight
+A516  1.23x2.29x1.36  landing c=concrete a=grey f=slate metal                    # Stair Landing Standard
+A517  1.55x0.10x0.99  railing style=rail c=charcoal f=oak                        # Handrail Straight
+A518  1.55x0.10x0.99  railing style=rail c=charcoal f=oak corner                 # Handrail Corner
+A519  1.55x0.10x0.99  railing c=charcoal f=steel                                 # Balustrade Metal
+A520  1.55x0.10x1.01  railing style=glass c=steel f=oak                          # Balustrade Glass
+A521  1.80x0.18x2.55  wall c=cream a=white rail=oak                              # Corridor Wall Straight
+A522  1.80x0.18x2.55  wall c=cream style=panel a=sky rail=oak                    # Corridor Wall Inside Corner
+A523  1.80x0.18x2.55  wall c=cream style=moulding a=white rail=oak               # Corridor Wall Outside Corner
+A524  0.69x0.62x1.10  wall c=sand f=walnut                                       # Corridor Baseboard
+A525  0.55x0.47x1.10  wall c=sand f=gold                                         # Corridor Crown Trim
+A526  1.10x0.19x2.36  door c=slate style=vent f=grey kick                        # Corridor Service Door
+A527  1.10x0.19x2.36  door c=red style=flat glass push=steel f=slate             # Fire Door Single
+A528  2.03x0.19x2.36  door c=red style=flat glass push=steel f=slate double      # Fire Door Double
+A529  1.10x0.19x2.36  door c=green style=flat push=white sign=green f=white      # Emergency Exit Door
+A530  1.80x0.18x2.55  wall style=tile c=grey a=slate f=charcoal                  # Utility Core Wall Module
+A531  0.72x0.57x1.10  cabinet doors=1 c=slate a=grey sign=bolt metal=charcoal    # Electrical Service Panel
+A532  0.72x0.57x1.10  cabinet doors=1 c=slate a=grey sign=fan metal=charcoal     # Mechanical Service Panel
+A533  0.72x0.57x1.10  cabinet doors=1 c=slate a=grey sign=drop metal=charcoal    # Plumbing Access Panel
+A534  1.80x0.18x2.55  screen kind=slats c=oak n=2                                # Divider Full Height Slatted
+A535  1.80x0.18x1.15  screen kind=slats c=walnut n=2 f=dark                      # Divider Half Height
+A536  1.80x0.20x2.55  screen kind=glass n=2                                      # Divider Glass Framed
+A537  0.64x0.64x2.65  column c=cream a=white                                     # Column Square
+A538  0.72x0.72x2.65  column round c=cream a=white                               # Column Round
+A539  1.80x0.18x2.55  arch c=cream a=white                                       # Lobby Corridor Transition Arch
+A540  0.69x0.57x1.21  entrance c=oak                                             # Lobby Corridor Threshold
+A541  0.69x0.42x1.05  entrance kind=strip                                        # Floor Transition Strip
+A542  1.80x0.18x2.55  wall style=accent c=white a=glow                           # Ceiling Bulkhead Module
+A543  1.10x0.19x2.36  door c=grey style=vent f=slate                             # Service Hatch
+A544  2.03x0.19x2.36  elevator gate service                                      # Freight Elevator Gate
+A545  2.03x0.19x2.36  entrance kind=frame                                        # Elevator Door Frame
+A546  0.83x0.57x1.21  entrance c=steel                                           # Elevator Threshold
+A547  0.83x0.62x0.73  bracket                                                    # Exit Sign Mounting Bracket
+A548  1.55x0.10x1.00  wall c=cream a=white rail=teal                             # Wall Protection Rail
+A549  0.76x0.47x1.21  facade_block c=steel a=mustard quoins                      # Corner Guard
+A550  1.10x0.19x2.36  door c=mint a=white kick                                   # Janitor Closet Door
+A551  1.45x2.02x1.12  bed c=blue f=wood bare                                     # Bed Frame Standard Double
+A552  1.62x2.02x1.12  bed c=teal f=oak bare                                      # Bed Frame Queen
+A553  1.82x2.02x1.12  bed c=navy f=walnut bare head=coral                        # Bed Frame King
+A554  1.00x2.02x1.12  bed c=mustard f=oak bare                                   # Bed Frame Twin
+A555  1.50x0.24x1.15  headboard c=teal                                           # Headboard Upholstered Standard
+A556  1.80x0.24x1.15  headboard c=burgundy lux                                   # Headboard Upholstered Premium
+A557  0.55x0.45x0.60  cabinet drawers=2 c=oak a=cream legs                       # Nightstand Left
+A558  0.55x0.45x0.60  cabinet drawers=2 c=oak a=mint legs                        # Nightstand Right
+A559  0.34x0.34x0.55  lamp a=mustard                                             # Bedside Lamp
+A560  1.25x0.71x0.80  desk c=oak f=teal on=lamp                                  # Guest Room Desk
+A561  0.52x0.52x1.07  chair office c=coral                                       # Guest Room Desk Chair
+A562  0.73x0.64x1.07  sofa c=mint f=oak                                          # Guest Room Lounge Chair
+A563  0.72x0.57x1.85  cabinet doors=2 c=oak a=cream                              # Wardrobe Single
+A564  1.15x0.57x1.85  cabinet doors=3 c=oak a=cream                              # Wardrobe Double
+A565  0.90x0.57x0.46  bench c=coral f=oak                                        # Luggage Bench
+A566  0.72x0.57x1.10  cabinet doors=2 open goods=bottle c=oak a=teal             # Minibar Cabinet
+A567  0.55x0.57x1.13  fridge c=mint a=white                                      # Mini Refrigerator
+A568  1.10x0.10x0.65  screen kind=tv                                             # Television Wall Mounted
+A569  1.50x0.57x0.55  cabinet doors=3 c=oak a=teal legs                          # Television Console
+A570  0.69x0.62x0.89  art kind=abstract f=oak                                    # Guest Room Wall Art
+A571  0.60x0.42x1.80  mirror stand c=walnut                                      # Full Length Mirror
+A572  0.92x0.56x1.12  vanity c=mint a=white                                      # Bathroom Vanity Standard
+A573  0.92x0.56x1.12  vanity c=wood a=oak                                        # Bathroom Sink Undermount
+A574  0.92x0.56x1.12  vanity c=walnut a=wood vessel                              # Bathroom Sink Vessel
+A575  0.56x0.72x0.85  toilet c=white                                             # Bathroom Toilet
+A576  1.70x0.74x0.72  bathtub c=white                                            # Bathtub Standard
+A577  1.03x1.01x1.96  shower                                                     # Shower Enclosure Glass
+A578  1.03x1.01x1.96  shower_part kind=tray                                      # Shower Tray
+A579  1.03x1.01x1.96  shower_part kind=head                                      # Shower Head Rain
+A580  0.69x0.52x1.13  towels stand                                               # Towel Rail
+A581  0.62x0.57x0.73  towels shelf                                               # Towel Shelf
+A582  0.36x0.22x0.20  small kind=tray on=soap c=gold                             # Bathroom Amenity Tray
+A583  0.26x0.14x0.16  small kind=tissue                                          # Tissue Box
+A584  0.30x0.18x0.50  hairdryer c=teal                                           # Hair Dryer Wall Mount
+A585  0.50x0.42x0.40  safe                                                       # In Room Safe
+A586  0.72x0.57x0.95  cabinet doors=2 c=oak a=teal on=coffee                     # Coffee Station Cabinet
+A587  1.80x0.10x2.40  curtain c=purple a=navy                                    # Blackout Curtain Set
+A588  1.80x0.10x2.40  curtain c=sky a=white sheer                                # Sheer Curtain Set
+A589  1.00x0.16x2.10  door c=oak a=wood                                          # Connecting Room Door
+A590  1.80x0.42x1.80  screen kind=slats c=walnut n=3 f=gold                      # Suite Divider Screen
+A591  1.60x0.70x1.13  sofa c=sky n=2 bedding f=oak                               # Sofa Bed
+A592  0.70x0.55x0.46  ottoman c=mustard                                          # Guest Room Ottoman
+A593  0.76x0.42x1.05  sofa c=burgundy wing tuft f=gold                           # Premium Armchair
+A594  0.55x0.55x0.60  table round c=white f=gold on=flowers                      # Premium Side Table
+A595  1.25x0.71x0.80  desk c=oak f=blue accessible on=lamp                       # Accessible Guest Desk
+A596  0.92x0.56x1.12  vanity c=blue open                                         # Accessible Bathroom Vanity
+A597  0.55x0.57x1.21  shower_part kind=bars                                      # Accessible Grab Bar Set
+A598  0.52x0.52x0.90  shower_part kind=seat                                      # Accessible Shower Seat
+A599  0.56x0.61x0.73  toilet_rail                                                # Accessible Toilet Rail
+A600  0.83x0.57x0.81  luggage_stand                                              # Folding Luggage Rack
+A601  1.65x0.71x0.94  counter c=coral a=wood ledge on=reception                  # Reception Desk Single
+A602  1.65x0.71x0.94  counter c=navy a=wood ledge on=reception                   # Reception Desk Double
+A603  1.81x1.00x0.94  corner_counter c=teal a=wood on=reception                  # Reception Desk Corner
+A604  1.65x0.71x0.94  counter c=blue a=wood accessible                           # Reception Desk Accessible
+A605  1.65x0.71x0.94  counter c=burgundy a=gold ledge on=reception top=white     # Reception Desk Premium Brass
+A606  1.65x0.71x0.94  counter c=forest a=wood ledge on=book                      # Concierge Desk
+A607  0.90x0.62x1.05  counter c=mustard a=wood on=book                           # Bell Stand
+A608  0.79x1.13x1.32  cart kind=luggage gold c=burgundy                          # Luggage Cart Brass
+A609  1.60x0.70x1.13  sofa c=mustard n=2 f=oak                                   # Lounge Sofa Two Seat
+A610  2.30x0.70x1.13  sofa c=forest n=3 f=gold                                   # Lounge Sofa Three Seat
+A611  0.83x0.62x0.97  sofa c=lilac f=oak                                         # Lounge Armchair
+A612  0.58x0.52x1.07  sofa c=walnut tuft f=gold                                  # Club Chair
+A613  1.20x0.52x0.46  bench c=mustard f=walnut                                   # Lobby Bench
+A614  0.70x0.70x0.44  ottoman c=coral round                                      # Lobby Ottoman
+A615  1.10x1.10x0.45  table round c=walnut f=gold on=magazines                   # Coffee Table Round
+A616  1.45x0.82x0.45  table c=walnut f=gold shelf on=magazines                   # Coffee Table Rectangular
+A617  0.55x0.55x0.60  table round c=walnut f=gold on=flowers                     # Lobby Side Table
+A618  1.10x0.68x0.80  table c=oak f=gold shelf on=flowers                        # Lobby Console Table
+A619  0.46x0.46x1.70  lamp f=charcoal c=glow                                     # Public Floor Lamp
+A620  0.36x0.36x0.60  lamp a=coral                                               # Public Table Lamp
+A621  1.80x0.30x1.80  screen kind=slats c=oak n=3 f=gold                         # Decorative Divider Slatted
+A622  1.80x0.30x1.80  screen kind=glass n=3                                      # Decorative Divider Glass
+A623  1.20x0.40x1.20  plant box c=walnut a=gold                                  # Decorative Divider Planter
+A624  1.65x0.71x0.80  desk c=oak f=slate on=pc                                   # Business Center Desk
+A625  0.52x0.52x1.07  chair office c=teal                                        # Business Center Task Chair
+A626  0.90x0.57x1.13  printer                                                    # Business Center Printer
+A627  1.50x0.68x0.80  desk c=white f=slate on=dual                               # Business Workstation Dual
+A628  0.60x0.24x0.50  monitor                                                    # Business Monitor
+A629  0.60x0.20x0.05  small kind=keyboard                                        # Business Keyboard Mouse Set
+A630  1.45x0.82x0.80  table c=oak f=teal panel set=0                             # Coworking Community Table
+A631  0.52x0.52x1.07  chair c=mustard f=oak                                      # Coworking Chair
+A632  1.40x1.00x1.80  gym kind=pod c=teal n=2                                    # Meeting Pod Two Person
+A633  2.00x1.40x1.90  gym kind=pod c=coral a=cream n=2                           # Meeting Pod Four Person
+A634  1.40x0.57x1.80  shelf c=oak goods=gift+book n=4 back=teal cap=gold         # Retail Display Wall
+A635  0.72x0.57x1.10  display_case c=teal goods=gift                             # Retail Display Island
+A636  0.72x0.57x1.10  shelf c=white goods=gift+tub n=4 cap=coral                 # Retail Display Shelf
+A637  0.72x0.57x1.50  shelf c=wood goods=gift+glassware n=4 back=mustard         # Souvenir Shelf
+A638  0.72x0.57x1.85  shelf c=charcoal goods=crate n=3 f=gold                    # Luggage Holding Rack Open
+A639  0.72x0.57x1.85  shelf c=charcoal goods=crate n=3 cage                      # Luggage Holding Rack Secure
+A640  0.40x0.40x0.95  queue c=burgundy f=gold                                    # Queue Post Brass
+A641  0.40x0.40x0.95  queue c=red f=black                                        # Queue Post Black
+A642  1.40x0.32x0.95  queue rope c=navy f=gold                                   # Queue Rope
+A643  0.83x0.57x0.97  rack c=mustard                                             # Brochure Stand
+A644  0.69x0.42x1.60  totem c=navy screen                                        # Digital Directory Kiosk
+A645  0.90x0.62x1.21  totem c=lilac screen=charge                                # Public Charging Station
+A646  1.15x0.57x1.85  lockers n=3 tiers=5 c=navy a=mustard                       # Parcel Locker Bank
+A647  0.72x0.57x1.85  coat_rack                                                  # Coat Rack
+A648  0.83x0.52x0.85  umbrella_stand                                             # Umbrella Stand
+A649  1.10x0.68x0.50  table c=oak f=walnut shelf on=magazines                    # Magazine Table
+A650  0.90x0.90x1.10  chandelier                                                 # Lobby Chandelier
+A651  1.10x1.10x0.80  table round c=mustard f=charcoal set=2 on=flowers          # Restaurant Table Two Top
+A652  1.45x0.82x0.80  table c=teal cloth set=4 on=flowers                        # Restaurant Table Four Top
+A653  1.10x1.10x0.80  table round c=coral cloth set=4 on=flowers                 # Restaurant Table Round
+A654  1.70x1.10x1.15  booth                                                      # Restaurant Booth
+A655  0.52x0.52x1.07  chair c=teal f=oak                                         # Restaurant Chair Upholstered
+A656  0.52x0.52x1.07  chair c=walnut f=dark slats                                # Restaurant Chair Wood
+A657  1.25x0.71x0.94  counter c=wood a=teal on=taps foot                         # Bar Counter Straight
+A658  1.46x1.00x0.94  corner_counter c=wood a=teal                               # Bar Counter Corner
+A659  0.90x0.71x0.94  counter c=wood a=teal foot on=cocktail                     # Bar Counter End
+A660  1.15x0.57x1.85  shelf c=walnut goods=bottle+glassware n=4 back=teal cap=gold # Back Bar Cabinet
+A661  0.72x0.57x1.10  shelf c=oak goods=bottle n=4 back=coral                    # Bottle Display Shelf
+A662  0.52x0.52x0.78  chair stool c=mustard f=gold                               # Bar Stool
+A663  1.25x0.71x0.94  counter c=teal a=gold on=book                              # Restaurant Host Stand
+A664  1.65x0.71x0.94  counter c=walnut a=wood on=dishes                          # Waiter Service Station
+A665  0.69x0.42x0.89  tray_stand                                                 # Tray Stand
+A666  1.60x0.68x0.92  counter c=wood a=mustard on=buffet                         # Buffet Table Straight
+A667  1.50x0.90x0.92  counter c=burgundy a=gold on=buffet food=cold              # Buffet Table Island
+A668  0.55x0.42x1.21  kettle kind=chafing n=1                                    # Chafing Dish
+A669  0.76x0.57x1.20  dispenser low=0.5 n=4                                      # Breakfast Cereal Station
+A670  0.55x0.62x1.20  dispenser kind=juice low=0.5                               # Juice Dispenser
+A671  0.70x0.50x0.55  coffee c=coral                                             # Commercial Coffee Machine
+A672  0.83x0.47x1.13  grinder                                                    # Coffee Grinder
+A673  1.25x0.71x0.94  counter c=mint a=wood on=cafe                              # Cafe Counter
+A674  0.72x0.57x1.10  display_case c=mint goods=cake                             # Pastry Display Case
+A675  0.65x0.65x1.10  table round c=wood f=charcoal on=flowers                   # High Top Table
+A676  1.10x1.10x0.80  table round c=navy cloth set=6 on=flowers                  # Banquet Table Round
+A677  1.45x0.82x0.80  table c=navy cloth set=6                                   # Banquet Table Rectangular
+A678  0.52x0.52x1.07  chair c=navy f=gold                                        # Banquet Stacking Chair
+A679  0.52x0.52x1.07  cart kind=chairs c=charcoal                                # Banquet Chair Cart
+A680  0.79x1.13x0.95  cart kind=meal c=walnut gold                               # Room Service Cart
+A681  0.60x0.42x0.20  small kind=tray on=meal c=walnut                           # Room Service Tray
+A682  0.36x0.36x0.24  small kind=cloche                                          # Service Cloche
+A683  0.30x0.30x0.16  small kind=plates                                          # Plate Stack
+A684  0.34x0.22x0.28  small kind=caddy on=cutlery c=oak                          # Cutlery Caddy
+A685  0.72x0.57x1.50  glass_rack                                                 # Glass Rack
+A686  0.72x0.57x1.85  rack_bottles                                               # Wine Rack
+A687  0.90x0.42x0.89  ice_bin                                                    # Ice Bin
+A688  0.30x0.20x0.28  small kind=caddy on=sauce c=coral                          # Condiment Caddy
+A689  0.20x0.10x0.28  small kind=holder                                          # Menu Holder
+A690  0.14x0.10x0.24  small kind=holder on=number                                # Table Number Stand
+A691  1.40x0.60x0.90  counter c=steel a=coral top=steel on=pass                  # Kitchen Pass Shelf
+A692  0.90x0.42x1.30  kettle kind=heat n=2                                       # Kitchen Heat Lamp
+A693  0.83x0.42x0.90  counter c=steel a=slate top=steel on=dishes                # Dish Return Station
+A694  0.69x0.47x0.97  bus_tub                                                    # Bus Tub
+A695  0.90x0.62x0.90  cabinet doors=2 c=teal a=wood on=coffee                    # Beverage Station
+A696  0.76x0.52x0.95  kettle n=2                                                 # Soup Kettle
+A697  0.62x0.47x0.95  kettle kind=toaster n=1                                    # Toaster Station
+A698  0.62x0.57x0.98  kettle kind=hob n=1                                        # Induction Warmer
+A699  1.25x0.71x0.50  guard                                                      # Buffet Sneeze Guard
+A700  0.62x0.47x0.90  counter c=walnut a=wood top=steel on=sink                  # Bar Sink
+A701  0.79x1.13x0.96  cart kind=house c=blue a=sky                               # Housekeeping Cart Standard
+A702  0.79x1.13x0.96  cart kind=house c=mustard a=cream                          # Housekeeping Cart Compact
+A703  0.79x1.13x0.96  cart kind=house c=purple a=lilac lux gold                  # Housekeeping Cart Premium
+A704  0.79x1.13x0.96  cart kind=bin c=white a=mint load=linen mark=mint          # Housekeeping Linen Cart
+A705  0.79x1.13x0.96  cart kind=bin c=sky a=blue load=linen mark=blue            # Linen Transport Cart
+A706  1.10x0.48x1.20  cabinet doors=2 c=white a=sky metal=charcoal sign=drop     # Laundry Bin
+A707  0.52x0.48x0.74  bin round c=lilac a=white load                             # Laundry Hamper
+A708  0.48x0.26x0.46  small kind=caddy on=spray c=coral                          # Cleaning Supply Caddy
+A709  0.40x0.40x1.04  cleaner kind=upright c=teal                                # Vacuum Upright
+A710  0.60x0.40x1.04  cleaner kind=canister c=blue                               # Vacuum Canister
+A711  0.52x0.34x0.60  cleaner kind=mop                                           # Mop Bucket Wringer
+A712  0.50x0.50x1.10  cleaner kind=buffer c=coral                                # Floor Polisher
+A713  0.60x0.06x0.70  wet_sign                                                   # Wet Floor Sign
+A714  0.80x0.40x1.50  shelf c=oak goods=crate+tub n=3                            # Storage Shelving Single
+A715  1.50x0.40x1.60  shelf c=oak goods=crate+tub n=4                            # Storage Shelving Double
+A716  1.10x0.48x1.80  shelf c=orange goods=crate n=4 f=charcoal                  # Back Of House Storage Rack
+A717  1.10x0.52x1.80  cabinet doors=2 c=mint a=white vents                       # Janitor Cabinet
+A718  0.79x1.13x0.86  cart kind=tools c=orange a=mustard                         # Maintenance Cart
+A719  0.79x1.13x0.86  cart kind=tools c=blue a=sky                               # Tool Cart
+A720  1.55x0.72x1.67  workbench                                                  # Maintenance Workbench
+A721  1.10x0.52x1.80  cabinet doors=3 drawers=5 c=slate a=mustard metal=charcoal # Parts Cabinet
+A722  0.53x0.12x1.20  ladder                                                     # Step Ladder
+A723  0.53x0.12x2.20  ladder lean                                                # Extension Ladder
+A724  0.60x0.50x1.10  bin c=charcoal a=slate mark=square                         # Waste Bin General
+A725  0.60x0.50x1.10  bin c=blue a=sky                                           # Waste Bin Recycling
+A726  0.60x0.50x1.10  bin c=green a=leaf                                         # Waste Bin Organic
+A727  0.79x1.13x0.86  cart kind=bin c=forest a=green load=waste mark=mustard     # Waste Transport Cart
+A728  0.79x1.13x0.86  cart kind=platform c=navy load=crate                       # Receiving Platform Cart
+A729  0.50x0.45x1.20  handtruck                                                  # Hand Truck
+A730  0.79x1.13x0.86  cart kind=shelves c=mustard a=steel load=crate             # Delivery Trolley
+A731  0.82x1.00x1.05  machine kind=drum c=mint a=navy                            # Laundry Washer
+A732  0.82x1.00x1.05  machine kind=drum c=cream a=coral dry                      # Laundry Dryer
+A733  1.50x0.72x0.90  counter c=mint a=white top=oak on=linen                    # Laundry Folding Table
+A734  1.10x0.48x1.80  shelf c=white goods=linen n=4 cap=mint                     # Linen Shelf
+A735  0.45x0.52x1.80  lockers n=1 c=coral a=cream                                # Staff Locker Single
+A736  1.10x0.52x1.80  lockers n=3 tiers=2 c=navy a=sky                           # Staff Locker Bank
+A737  0.38x0.23x0.55  time_clock                                                 # Staff Time Clock
+A738  1.00x0.76x0.92  counter c=steel a=grey top=steel on=sink                   # Utility Sink
+A739  1.10x0.52x1.80  cabinet doors=2 c=mustard a=orange sign=drop               # Chemical Storage Cabinet
+A740  0.90x0.47x0.90  hose                                                       # Hose Reel
+A741  1.10x0.52x1.80  cabinet doors=2 c=slate a=grey sign=bolt metal=charcoal    # Electrical Cabinet
+A742  1.10x0.70x0.90  tank box fans c=grey                                       # HVAC Unit Shell
+A743  0.80x0.80x1.50  tank c=coral                                               # Boiler Unit Shell
+A744  0.62x0.62x1.50  tank c=white                                               # Water Heater Shell
+A745  1.30x0.70x0.95  tank box c=mustard                                         # Generator Unit Shell
+A746  1.30x0.65x0.80  desk c=oak f=slate on=pc                                   # Back Office Service Desk
+A747  0.48x0.50x1.05  chair office c=mustard                                     # Back Office Task Chair
+A748  1.10x0.47x1.50  shelf c=charcoal goods=crate n=3 cage                      # Parcel Storage Cage
+A749  0.80x0.60x0.90  cart kind=bin c=navy a=blue mark=sky                       # Rolling Storage Bin
+A750  0.79x1.13x0.86  cart kind=mattress c=teal                                  # Spare Mattress Cart
+A751  0.80x1.90x0.89  gym kind=massage c=lilac lux                               # Spa Treatment Bed Premium
+A752  1.00x1.20x1.70  gym kind=pod c=lilac a=white                               # Spa Relaxation Pod
+A753  0.83x0.62x1.40  cabinet doors=2 open goods=linen c=oak a=mint              # Spa Towel Cabinet
+A754  1.35x0.56x1.26  gym kind=treadmill c=teal                                  # Gym Treadmill
+A755  1.04x0.52x1.30  gym kind=elliptical c=mustard                              # Gym Elliptical
+A756  0.68x0.20x1.21  gym kind=bike c=teal                                       # Gym Stationary Bike
+A757  1.83x0.56x0.55  gym kind=rower c=coral                                     # Gym Rowing Machine
+A758  1.40x0.55x1.00  gym kind=weights c=teal                                    # Gym Weight Bench
+A759  1.50x0.90x2.00  gym kind=cable                                             # Gym Cable Machine
+A760  0.74x1.80x1.10  lounger c=mint f=white a=mustard                           # Pool Lounger Premium
+A761  1.80x1.80x2.20  parasol                                                    # Pool Umbrella
+A762  0.90x0.90x1.90  lifeguard                                                  # Pool Lifeguard Stand
+A763  0.90x0.47x1.10  towels stand                                               # Pool Towel Rack
+A764  1.92x0.16x1.50  screen kind=board legs                                     # Conference Mobile Whiteboard
+A765  0.42x0.36x1.40  speaker                                                    # Conference Speaker
+A766  0.75x0.50x1.50  easel                                                      # Event Easel
+A767  1.20x0.80x0.10  dance trim                                                 # Portable Dance Floor Edge
+A768  1.60x0.60x0.95  bench c=teal f=charcoal slats                              # Exterior Bench Premium
+A769  0.75x0.75x0.76  table round c=mustard f=charcoal on=flowers                # Exterior Cafe Table
+A770  0.52x0.52x1.07  chair c=mustard f=charcoal slats                           # Exterior Cafe Chair
+A771  0.90x0.90x1.40  plant kind=tree c=slate                                    # Exterior Planter Large
+A772  0.28x0.28x0.72  bollard c=coral                                            # Exterior Bollard
+A773  0.69x0.52x0.97  luggage_marker                                             # Porte Cochere Luggage Zone Marker
+A774  0.72x0.55x1.16  counter c=navy a=gold on=book                              # Valet Podium
+A775  0.70x0.95x0.98  wheelchair                                                 # Accessibility Wheelchair
+A776  0.60x0.52x0.89  walker                                                     # Accessibility Walker
+A777  0.58x0.33x0.87  suitcase c=coral a=cream                                   # Luggage Hard Case
+A778  0.42x0.33x0.87  suitcase c=teal a=cream                                    # Luggage Carry On
+A779  0.58x0.33x0.71  suitcase kind=duffel c=navy a=mustard                      # Luggage Duffel
+A780  0.58x0.33x0.87  suitcase kind=garment c=charcoal a=slate                   # Garment Bag
+A781  0.60x0.35x1.71  person c=grey legs=navy carry=laptop cut=short beard hair=hair4 skin=skin2 wear=collar a=cream # Guest Remote Worker Man
+A782  0.65x0.36x1.75  person c=mustard legs=charcoal carry=laptop cut=bun hair=hair1 skin=skin4 # Guest Remote Worker Woman
+A783  0.71x0.39x1.81  person c=teal legs=sand age=elder cut=bald hair=hair5 carry=cane skin=skin3 girth=1.1 # Guest Family Grandparent Man
+A784  0.77x0.36x1.81  person c=pink legs=slate age=elder cut=bob hair=hair5 carry=tote wear=skirt # Guest Family Grandparent Woman
+A785  0.62x0.34x1.61  person c=mint legs=white carry=towel hat=band hatc=white cut=short hair=hair2 short # Guest Wellness Traveler Man
+A786  0.57x0.37x1.67  person c=lilac legs=purple carry=towel hat=band hatc=coral cut=tail hair=hair3 short skin=skin3 # Guest Wellness Traveler Woman
+A787  0.63x0.35x1.68  person c=navy legs=navy wear=bow+flower a=black cut=quiff hair=hair1 skin=skin3 # Guest Wedding Attendee Man
+A788  0.68x0.35x1.71  person c=coral legs=coral wear=skirt+flower cut=bun hair=hair3 carry=gold # Guest Wedding Attendee Woman
+A789  0.74x0.36x1.75  person c=navy legs=navy wear=tie+badge a=gold hat=peaked hatc=navy cut=short carry=case hair=hair2 # Guest Airline Crew Man
+A790  0.69x0.36x1.78  person c=blue legs=navy wear=skirt+scarf+badge a=red hat=pillbox hatc=blue cut=bun carry=case hair=hair1 skin=skin4 # Guest Airline Crew Woman
+A791  0.63x0.38x1.81  person c=white legs=mint wear=belt+collar a=mint cut=short hair=hair1 carry=towel skin=skin2 # Spa Therapist Man
+A792  0.60x0.36x1.61  person c=white legs=mint wear=belt+collar a=mint cut=bun hair=hair4 carry=towel # Spa Therapist Woman
+A793  0.65x0.39x1.67  person c=coral legs=black wear=stripe a=white short shins=skin4 cut=short hair=hair1 skin=skin4 carry=clipboard # Fitness Attendant Man
+A794  0.71x0.36x1.68  person c=coral legs=black wear=stripe a=white short cut=tail hair=hair2 carry=clipboard # Fitness Attendant Woman
+A795  0.66x0.37x1.71  person c=water legs=red short shins=skin3 wear=stripe a=white hat=cap hatc=red cut=short skin=skin3 hair=hair3 # Pool Attendant Man
+A796  0.61x0.40x1.77  person c=water legs=red short shins=skin2 wear=stripe a=white hat=sun hatc=sand cut=tail skin=skin2 hair=hair2 # Pool Attendant Woman
+A797  0.67x0.37x1.78  person c=burgundy legs=black wear=bow+badge a=gold cut=quiff hair=hair2 carry=tray # Banquet Captain Man
+A798  0.72x0.37x1.81  person c=burgundy legs=black wear=bow+badge a=gold cut=bun hair=hair1 carry=tray skin=skin4 # Banquet Captain Woman
+A799  0.68x0.37x1.61  person c=forest legs=black wear=tie+belt a=gold hat=peaked hatc=forest cut=short hair=hair4 skin=skin2 # Valet Attendant Man
+A800  0.64x0.37x1.65  person c=forest legs=black wear=tie+belt a=gold hat=peaked hatc=forest cut=tail hair=hair3 # Valet Attendant Woman

@@ -3,7 +3,9 @@ from __future__ import annotations
 import numpy as np
 import trimesh
 
-PALETTE = {
+from material_palette import with_shared
+
+PALETTE = with_shared({
     'MAT_WOOD_WARM': ((0.42, 0.22, 0.10, 1), 0.0, 0.52),
     'MAT_WOOD_DARK': ((0.22, 0.12, 0.08, 1), 0.0, 0.48),
     'MAT_UPHOLSTERY': ((0.42, 0.31, 0.25, 1), 0.0, 0.84),
@@ -17,7 +19,7 @@ PALETTE = {
     'MAT_ELECTRONICS': ((0.08, 0.09, 0.10, 1), 0.12, 0.36),
     'MAT_LINEN': ((0.88, 0.86, 0.80, 1), 0.0, 0.88),
     'MAT_BRASS_POLISHED': ((0.62, 0.38, 0.10, 1), 0.88, 0.30),
-}
+})
 
 
 def material(name: str):

@@ -54,11 +54,23 @@ bool hasDifferentDiagnosticColor(const RenderScene &baseline,
 } // namespace
 int main() {
   try {
-    const std::map<std::string, std::uint32_t> expectedIds{
+    std::map<std::string, std::uint32_t> expectedIds{
         {"HH_A030", 30},  {"HH_A113", 113}, {"HH_A121", 121},
         {"HH_A126", 126}, {"HH_A166", 166}, {"HH_A169", 169},
         {"HH_A171", 171}, {"HH_A186", 186}, {"HH_A396", 396},
+        {"HH_A444", 444}, {"HH_A445", 445}, {"HH_A442", 442},
+        {"HH_A434", 434}, {"HH_A111", 111}, {"HH_A129", 129},
+        {"HH_A125", 125}, {"HH_A205", 205}, {"HH_A173", 173},
+        {"HH_A177", 177}, {"HH_A342", 342}, {"HH_A026", 26},
+        {"HH_A028", 28},  {"HH_A745", 745}, {"HH_A744", 744},
+        {"HH_A304", 304}, {"HH_A777", 777}, {"HH_A112", 112},
+        {"HH_A114", 114}, {"HH_A487", 487}, {"HH_A488", 488},
+        {"HH_A495", 495}, {"HH_A496", 496},
     };
+    for (std::uint32_t id = 451; id <= 482; ++id)
+      expectedIds.emplace("HH_A" + std::to_string(id), id);
+    for (std::uint32_t id = 781; id <= 790; ++id)
+      expectedIds.emplace("HH_A" + std::to_string(id), id);
     std::vector<std::string> requestedIds;
     const WorldAssetSet resolved = resolveWorldAssets(
         [&](std::string_view id) {
@@ -69,7 +81,7 @@ int main() {
           return visual(found->second);
         });
     require(requestedIds.size() == expectedIds.size(),
-            "startup world asset resolver did not resolve exactly nine assets");
+            "startup world asset resolver did not resolve each bound asset once");
     require(resolved.straightStair->handle == AssetHandle{30},
             "straight stair startup binding mismatch");
     require(resolved.guestBed->handle == AssetHandle{113},
@@ -88,6 +100,17 @@ int main() {
             "reception desk startup binding mismatch");
     require(resolved.pottedPlant->handle == AssetHandle{396},
             "potted plant startup binding mismatch");
+    require(resolved.treeSmall->handle == AssetHandle{444} &&
+                resolved.treeLarge->handle == AssetHandle{445} &&
+                resolved.hedge->handle == AssetHandle{442} &&
+                resolved.streetLamp->handle == AssetHandle{434},
+            "grounds startup binding mismatch");
+    require(resolved.guests.size() == 40 &&
+                resolved.guests.front().handle == AssetHandle{451} &&
+                resolved.guests[30].handle == AssetHandle{781} &&
+                resolved.housekeepers.front().handle == AssetHandle{487} &&
+                resolved.maintenance.back().handle == AssetHandle{496},
+            "people startup binding mismatch");
 
     auto game = hh::game::Simulation::tutorial(19);
     const auto before = game.save();
@@ -211,6 +234,30 @@ int main() {
       require(hasDifferentDiagnosticColor(diagnosticBaseline, diagnostic),
               "available management overlay has no world diagnostic colors");
     }
+
+    // With the full asset set people are models, and an overlay marks the
+    // people it is about with its colour.
+    options.overlay = Overlay::Natural;
+    const auto modelled = worldScene(diagnosticSnapshot, options, &resolved);
+    options.overlay = Overlay::GuestSatisfaction;
+    const auto marked = worldScene(diagnosticSnapshot, options, &resolved);
+    require(containsHandle(modelled, 487) || containsHandle(modelled, 488),
+            "housekeeper did not use a character model");
+    require(modelled.meshes.size() == marked.meshes.size(),
+            "overlay changed the character models");
+    // One unhappy guest: the marker over their head becomes mat plus marker.
+    require(marked.items.size() == modelled.items.size() + 1,
+            "satisfaction overlay did not mark exactly the guest");
+
+    auto family = diagnosticSnapshot;
+    family.people.clear();
+    guest.profile.archetype = hh::game::GuestArchetype::FamilyLeisure;
+    guest.partyIndex = 2;
+    family.people.push_back(guest);
+    options.overlay = Overlay::Natural;
+    const auto familyScene = worldScene(family, options, &resolved);
+    require(containsHandle(familyScene, 461) || containsHandle(familyScene, 462),
+            "family party has no child");
 
     hh::game::SimulationView motionSnapshot;
     motionSnapshot.width = 10;

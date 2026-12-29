@@ -103,7 +103,8 @@ if(WIN32)
     add_library(hh_final07_ui_compile OBJECT
         game/app/GameMain.cpp
         game/app/ClientUi.cpp
-        game/app/Final07Panels.cpp)
+        game/app/Final07Panels.cpp
+        game/app/UiDraw.cpp)
     target_compile_definitions(hh_final07_ui_compile PRIVATE
         NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
     target_compile_features(hh_final07_ui_compile PRIVATE cxx_std_20)
@@ -156,7 +157,8 @@ if(WIN32)
     add_executable(hotel_haven WIN32
         game/app/GameMain.cpp
         game/app/ClientUi.cpp
-        game/app/Final07Panels.cpp)
+        game/app/Final07Panels.cpp
+        game/app/UiDraw.cpp)
     target_compile_definitions(hotel_haven PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
     target_link_libraries(hotel_haven PRIVATE
         hh_game
@@ -170,6 +172,7 @@ if(WIN32)
         hh_renderer_d3d11
         user32
         gdi32
+        gdiplus
         shell32
         xinput9_1_0)
     target_include_directories(hotel_haven PRIVATE game/app)
@@ -180,6 +183,7 @@ if(WIN32)
         COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:hotel_haven>/shaders"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/InstancedBox.hlsl" "$<TARGET_FILE_DIR:hotel_haven>/shaders/InstancedBox.hlsl"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/Mesh.hlsl" "$<TARGET_FILE_DIR:hotel_haven>/shaders/Mesh.hlsl"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/renderer/shaders/Lighting.hlsli" "$<TARGET_FILE_DIR:hotel_haven>/shaders/Lighting.hlsli"
         COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/game/data" "$<TARGET_FILE_DIR:hotel_haven>/data")
 
     add_custom_target(hotel_haven_stage_runtime_assets
@@ -191,7 +195,7 @@ if(WIN32)
         COMMENT "Staging 745 renderer-safe cooked Hotel Haven assets")
 
     install(TARGETS hotel_haven RUNTIME DESTINATION .)
-    install(FILES renderer/shaders/InstancedBox.hlsl renderer/shaders/Mesh.hlsl DESTINATION shaders)
+    install(FILES renderer/shaders/InstancedBox.hlsl renderer/shaders/Mesh.hlsl renderer/shaders/Lighting.hlsli DESTINATION shaders)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Build/CookedAssets/"
         DESTINATION data/assets
         FILES_MATCHING PATTERN "*.hasset")

@@ -7,7 +7,9 @@ from pathlib import Path
 import numpy as np
 import trimesh
 
-PALETTE = {
+from material_palette import with_shared
+
+PALETTE = with_shared({
     'MAT_LINEN': ((0.88,0.86,0.80,1.0),0.0,0.88),
     'MAT_LINEN_BLACKOUT': ((0.24,0.27,0.31,1.0),0.0,0.92),
     'MAT_LINEN_SHEER': ((0.90,0.91,0.88,0.38),0.0,0.74),
@@ -22,7 +24,7 @@ PALETTE = {
     'MAT_CARPET_STANDARD': ((0.53,0.47,0.39,1.0),0.0,0.90),
     'MAT_BRASS_POLISHED': ((0.62,0.38,0.10,1.0),0.88,0.30),
     'MAT_PLASTIC_RUBBER': ((0.18,0.18,0.18,1.0),0.0,0.64),
-}
+})
 
 
 def mat(name):

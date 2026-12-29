@@ -1,0 +1,14 @@
+# Asset catalogs for the Hotel Haven Blender library.
+
+VERSION 1
+
+b0677285-3b78-5ed8-9145-1f02bf1ecf7a:Hotel Haven/Amenities events:Amenities events
+c03ae247-5676-5f04-ab35-d55e5bcfbb83:Hotel Haven/Architecture construction:Architecture construction
+5fbddc5a-b5b2-5ae7-83fe-ba156ed5c7f8:Hotel Haven/Decor clutter signage:Decor clutter signage
+d850c103-84d4-5840-a1ec-ba958922e62c:Hotel Haven/Exterior landscaping:Exterior landscaping
+d81ce2b5-ac28-520b-bc5e-f2e83e47a3f3:Hotel Haven/Finish systems:Finish systems
+049f635b-8e0b-54cd-9c9e-b3d943533d96:Hotel Haven/Front of house public:Front of house public
+b47dce41-1390-57b6-8f43-bd43d9dc923b:Hotel Haven/Guest room furniture fixtures:Guest room furniture fixtures
+e7e3cb24-8de6-52a4-b3de-9d6ca19f12a9:Hotel Haven/Guests staff:Guests staff
+9b48becb-470d-5228-bce8-34fa3f5edd0f:Hotel Haven/Housekeeping maintenance logistics:Housekeeping maintenance logistics
+44bd5d22-5fcb-54bf-a2b6-627b5ed67214:Hotel Haven/Restaurant bar food service:Restaurant bar food service

@@ -70,21 +70,25 @@ private:
     struct MeshGpuVertex;
     struct MeshConstants;
 
-    struct GpuPrimitive {
+    struct GpuMesh {
         Microsoft::WRL::ComPtr<ID3D11Buffer> vertexBuffer;
         Microsoft::WRL::ComPtr<ID3D11Buffer> indexBuffer;
         UINT indexCount{};
-        std::size_t materialIndex{};
-    };
-
-    struct GpuMesh {
-        std::vector<GpuPrimitive> primitives;
     };
 
     [[nodiscard]] RendererResult createSizeDependentResources(std::uint32_t width, std::uint32_t height);
     [[nodiscard]] RendererResult createGeometryResources();
     [[nodiscard]] RendererResult createShaderResources(const std::filesystem::path& shaderPath);
     [[nodiscard]] RendererResult createPipelineStates();
+    [[nodiscard]] RendererResult createShadowResources();
+    [[nodiscard]] RendererResult uploadCamera(
+        const DirectX::XMMATRIX& viewProjection,
+        const DirectX::XMMATRIX& lightViewProjection,
+        const OrthoCamera& camera);
+    [[nodiscard]] RendererResult renderShadowMap(
+        const ComposedScene& scene,
+        const OrthoCamera& camera,
+        const DirectX::XMMATRIX& lightViewProjection);
     [[nodiscard]] RendererResult drawBatch(
         const std::vector<ComposedBox>& boxes,
         bool wireframe,
@@ -100,9 +104,16 @@ private:
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> context_;
     Microsoft::WRL::ComPtr<IDXGISwapChain> swapChain_;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> backBuffer_;
+    // Multisampled colour target; null when the device only offers one sample.
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> sampledColor_;
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> renderTargetView_;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> depthTexture_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilView> depthStencilView_;
+    Microsoft::WRL::ComPtr<ID3D11DepthStencilView> shadowDepthView_;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> shadowView_;
+    Microsoft::WRL::ComPtr<ID3D11SamplerState> shadowSampler_;
+    Microsoft::WRL::ComPtr<ID3D11RasterizerState> shadowRasterizer_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> cubeVertexBuffer_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> cubeIndexBuffer_;
     Microsoft::WRL::ComPtr<ID3D11Buffer> instanceBuffer_;
@@ -123,6 +134,7 @@ private:
     std::unordered_map<std::uint32_t, GpuMesh> meshCache_;
     const RuntimeAssetRegistry* assetRegistry_{};
     std::uint64_t meshDrawCalls_{};
+    bool shadowPass_{};
     D3D11_VIEWPORT viewport_{};
     std::uint32_t width_{};
     std::uint32_t height_{};
