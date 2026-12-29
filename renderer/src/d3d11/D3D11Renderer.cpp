@@ -110,12 +110,13 @@ struct D3D11Renderer::CameraConstants {
 struct D3D11Renderer::MeshGpuVertex {
     DirectX::XMFLOAT3 position;
     DirectX::XMFLOAT3 normal;
+    DirectX::XMFLOAT4 color;
 };
 
 struct D3D11Renderer::MeshConstants {
     DirectX::XMFLOAT4X4 world;
     DirectX::XMFLOAT4X4 normalWorld;
-    DirectX::XMFLOAT4 color;
+    DirectX::XMFLOAT4 tint;
 };
 
 D3D11Renderer::~D3D11Renderer() {
@@ -489,9 +490,10 @@ RendererResult D3D11Renderer::createShaderResources(const std::filesystem::path&
         return RendererResult::failure(hresultError("ID3D11Device::CreatePixelShader(mesh)", createResult));
     }
 
-    const std::array<D3D11_INPUT_ELEMENT_DESC, 2> meshLayout{{
+    const std::array<D3D11_INPUT_ELEMENT_DESC, 3> meshLayout{{
         {"POSITION", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, static_cast<UINT>(offsetof(MeshGpuVertex, position)), D3D11_INPUT_PER_VERTEX_DATA, 0},
         {"NORMAL", 0, DXGI_FORMAT_R32G32B32_FLOAT, 0, static_cast<UINT>(offsetof(MeshGpuVertex, normal)), D3D11_INPUT_PER_VERTEX_DATA, 0},
+        {"COLOR", 0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, static_cast<UINT>(offsetof(MeshGpuVertex, color)), D3D11_INPUT_PER_VERTEX_DATA, 0},
     }};
     createResult = device_->CreateInputLayout(
         meshLayout.data(),
@@ -831,58 +833,68 @@ RendererResult D3D11Renderer::ensureMeshCached(
         return RendererResult::failure(std::string("runtime mesh lookup failed: ") + exception.what());
     }
 
-    GpuMesh staged;
-    staged.primitives.reserve(asset->mesh.primitives.size());
+    // Material colours go into the vertices, so a model made of many coloured
+    // parts still costs one draw call.
+    std::vector<MeshGpuVertex> vertices;
+    std::vector<std::uint32_t> indices;
     for (const MeshPrimitive& primitive : asset->mesh.primitives) {
         if (primitive.vertices.empty() || primitive.indices.empty()) {
             return RendererResult::failure("runtime mesh contains an empty primitive");
         }
-        const std::size_t vertexBytes = primitive.vertices.size() * sizeof(MeshGpuVertex);
-        const std::size_t indexBytes = primitive.indices.size() * sizeof(std::uint32_t);
-        if (vertexBytes > static_cast<std::size_t>(std::numeric_limits<UINT>::max()) ||
-            indexBytes > static_cast<std::size_t>(std::numeric_limits<UINT>::max()) ||
-            primitive.indices.size() > static_cast<std::size_t>(std::numeric_limits<UINT>::max())) {
-            return RendererResult::failure("runtime mesh primitive exceeds D3D11 buffer limits");
+        MeshMaterial material;
+        if (primitive.materialIndex < asset->mesh.materials.size()) {
+            material = asset->mesh.materials[primitive.materialIndex];
         }
-
-        std::vector<MeshGpuVertex> vertices;
-        vertices.reserve(primitive.vertices.size());
+        const DirectX::XMFLOAT4 color(
+            material.baseColor.r, material.baseColor.g, material.baseColor.b, material.baseColor.a);
+        const std::size_t firstVertex = vertices.size();
         for (const MeshVertex& vertex : primitive.vertices) {
             vertices.push_back(MeshGpuVertex{
                 DirectX::XMFLOAT3(vertex.position.x, vertex.position.y, vertex.position.z),
                 DirectX::XMFLOAT3(vertex.normal.x, vertex.normal.y, vertex.normal.z),
+                color,
             });
         }
-
-        GpuPrimitive gpuPrimitive;
-        D3D11_BUFFER_DESC vertexDescription{};
-        vertexDescription.ByteWidth = static_cast<UINT>(vertexBytes);
-        vertexDescription.Usage = D3D11_USAGE_IMMUTABLE;
-        vertexDescription.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-        D3D11_SUBRESOURCE_DATA vertexData{};
-        vertexData.pSysMem = vertices.data();
-        const HRESULT vertexResult = device_->CreateBuffer(
-            &vertexDescription, &vertexData, gpuPrimitive.vertexBuffer.GetAddressOf());
-        if (FAILED(vertexResult)) {
-            return RendererResult::failure(hresultError("ID3D11Device::CreateBuffer(mesh vertex)", vertexResult));
+        for (const std::uint32_t index : primitive.indices) {
+            indices.push_back(static_cast<std::uint32_t>(firstVertex + index));
         }
-
-        D3D11_BUFFER_DESC indexDescription{};
-        indexDescription.ByteWidth = static_cast<UINT>(indexBytes);
-        indexDescription.Usage = D3D11_USAGE_IMMUTABLE;
-        indexDescription.BindFlags = D3D11_BIND_INDEX_BUFFER;
-        D3D11_SUBRESOURCE_DATA indexData{};
-        indexData.pSysMem = primitive.indices.data();
-        const HRESULT indexResult = device_->CreateBuffer(
-            &indexDescription, &indexData, gpuPrimitive.indexBuffer.GetAddressOf());
-        if (FAILED(indexResult)) {
-            return RendererResult::failure(hresultError("ID3D11Device::CreateBuffer(mesh index)", indexResult));
-        }
-
-        gpuPrimitive.indexCount = static_cast<UINT>(primitive.indices.size());
-        gpuPrimitive.materialIndex = primitive.materialIndex;
-        staged.primitives.push_back(std::move(gpuPrimitive));
     }
+    if (indices.empty()) {
+        return RendererResult::failure("runtime mesh has nothing to draw");
+    }
+
+    const std::size_t vertexBytes = vertices.size() * sizeof(MeshGpuVertex);
+    const std::size_t indexBytes = indices.size() * sizeof(std::uint32_t);
+    if (vertexBytes > static_cast<std::size_t>(std::numeric_limits<UINT>::max()) ||
+        indexBytes > static_cast<std::size_t>(std::numeric_limits<UINT>::max())) {
+        return RendererResult::failure("runtime mesh exceeds D3D11 buffer limits");
+    }
+
+    GpuMesh staged;
+    D3D11_BUFFER_DESC vertexDescription{};
+    vertexDescription.ByteWidth = static_cast<UINT>(vertexBytes);
+    vertexDescription.Usage = D3D11_USAGE_IMMUTABLE;
+    vertexDescription.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA vertexData{};
+    vertexData.pSysMem = vertices.data();
+    const HRESULT vertexResult = device_->CreateBuffer(
+        &vertexDescription, &vertexData, staged.vertexBuffer.GetAddressOf());
+    if (FAILED(vertexResult)) {
+        return RendererResult::failure(hresultError("ID3D11Device::CreateBuffer(mesh vertex)", vertexResult));
+    }
+
+    D3D11_BUFFER_DESC indexDescription{};
+    indexDescription.ByteWidth = static_cast<UINT>(indexBytes);
+    indexDescription.Usage = D3D11_USAGE_IMMUTABLE;
+    indexDescription.BindFlags = D3D11_BIND_INDEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA indexData{};
+    indexData.pSysMem = indices.data();
+    const HRESULT indexResult = device_->CreateBuffer(
+        &indexDescription, &indexData, staged.indexBuffer.GetAddressOf());
+    if (FAILED(indexResult)) {
+        return RendererResult::failure(hresultError("ID3D11Device::CreateBuffer(mesh index)", indexResult));
+    }
+    staged.indexCount = static_cast<UINT>(indices.size());
 
     const auto [inserted, didInsert] = meshCache_.emplace(handle.value, std::move(staged));
     static_cast<void>(didInsert);
@@ -954,38 +966,28 @@ RendererResult D3D11Renderer::drawMeshBatch(
         const DirectX::XMMATRIX normalWorld =
             DirectX::XMMatrixTranspose(DirectX::XMMatrixInverse(nullptr, world));
 
-        for (const GpuPrimitive& primitive : gpuMesh->primitives) {
-            MeshMaterial material;
-            if (primitive.materialIndex < runtimeAsset->mesh.materials.size()) {
-                material = runtimeAsset->mesh.materials[primitive.materialIndex];
-            }
-
-            D3D11_MAPPED_SUBRESOURCE mapped{};
-            const HRESULT mapResult = context_->Map(
-                meshConstantBuffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
-            if (FAILED(mapResult)) {
-                return RendererResult::failure(hresultError("ID3D11DeviceContext::Map(mesh constants)", mapResult));
-            }
-
-            auto* constants = static_cast<MeshConstants*>(mapped.pData);
-            DirectX::XMStoreFloat4x4(&constants->world, world);
-            DirectX::XMStoreFloat4x4(&constants->normalWorld, normalWorld);
-            constants->color = DirectX::XMFLOAT4(
-                material.baseColor.r * composed.item.tint.r,
-                material.baseColor.g * composed.item.tint.g,
-                material.baseColor.b * composed.item.tint.b,
-                material.baseColor.a * composed.item.tint.a);
-            context_->Unmap(meshConstantBuffer_.Get(), 0);
-
-            ID3D11Buffer* vertexBuffer = primitive.vertexBuffer.Get();
-            const UINT stride = static_cast<UINT>(sizeof(MeshGpuVertex));
-            const UINT offset = 0;
-            context_->IASetVertexBuffers(0, 1, &vertexBuffer, &stride, &offset);
-            context_->IASetIndexBuffer(primitive.indexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
-            context_->DrawIndexed(primitive.indexCount, 0, 0);
-            if (!shadowPass_)
-                ++meshDrawCalls_;
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        const HRESULT mapResult = context_->Map(
+            meshConstantBuffer_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped);
+        if (FAILED(mapResult)) {
+            return RendererResult::failure(hresultError("ID3D11DeviceContext::Map(mesh constants)", mapResult));
         }
+
+        auto* constants = static_cast<MeshConstants*>(mapped.pData);
+        DirectX::XMStoreFloat4x4(&constants->world, world);
+        DirectX::XMStoreFloat4x4(&constants->normalWorld, normalWorld);
+        constants->tint = DirectX::XMFLOAT4(
+            composed.item.tint.r, composed.item.tint.g, composed.item.tint.b, composed.item.tint.a);
+        context_->Unmap(meshConstantBuffer_.Get(), 0);
+
+        ID3D11Buffer* vertexBuffer = gpuMesh->vertexBuffer.Get();
+        const UINT stride = static_cast<UINT>(sizeof(MeshGpuVertex));
+        const UINT offset = 0;
+        context_->IASetVertexBuffers(0, 1, &vertexBuffer, &stride, &offset);
+        context_->IASetIndexBuffer(gpuMesh->indexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
+        context_->DrawIndexed(gpuMesh->indexCount, 0, 0);
+        if (!shadowPass_)
+            ++meshDrawCalls_;
     }
 
     return RendererResult::success();

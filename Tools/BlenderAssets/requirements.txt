@@ -1,0 +1,2 @@
+-r ../ArtGeneration/requirements.txt
+bpy==5.3.1

@@ -4,13 +4,14 @@ cbuffer MeshConstants : register(b1)
 {
     row_major float4x4 world;
     row_major float4x4 normalWorld;
-    float4 color;
+    float4 tint;
 };
 
 struct VSInput
 {
     float3 position : POSITION;
     float3 normal : NORMAL;
+    float4 color : COLOR;
 };
 
 struct VSOutput
@@ -27,7 +28,7 @@ VSOutput VSMain(VSInput input)
     const float4 worldPosition = mul(float4(input.position, 1.0f), world);
     output.position = mul(worldPosition, viewProjection);
     output.worldNormal = normalize(mul(float4(input.normal, 0.0f), normalWorld).xyz);
-    output.color = color;
+    output.color = input.color * tint;
     output.worldPosition = worldPosition.xyz;
     return output;
 }

@@ -112,7 +112,11 @@ void plant(RenderScene &s, int f, float x, float z,
   box(s, f, x + .1f, z, .96f, .45f, .48f, .4f, {.31f, .51f, .29f, 1});
 }
 
-void lamp(RenderScene &s, int f, float x, float z, float y) {
+void lamp(RenderScene &s, int f, float x, float z, float y,
+          const WorldAssetSet *assets) {
+  if (assets && fittedMesh(s, f, x, z, y + .22f, .34f, .34f, .44f,
+                           assets->bedsideLamp))
+    return;
   box(s, f, x, z, y + .03f, .20f, .20f, .06f, gold);
   box(s, f, x, z, y + .15f, .05f, .05f, .20f, gold);
   box(s, f, x, z, y + .34f, .32f, .32f, .22f, lampShade);
@@ -120,27 +124,32 @@ void lamp(RenderScene &s, int f, float x, float z, float y) {
 
 // Head against the wall at the low-z side.
 void bed(RenderScene &s, int f, float x, float z, Color cover,
-         const WorldAssetSet *assets) {
+         const WorldAssetSet *assets, std::size_t variant) {
+  std::optional<WorldAssetVisual> look;
+  if (assets) {
+    variant %= assets->bedVariants.size() + 1;
+    look = variant == 0 ? assets->guestBed
+                        : std::optional(assets->bedVariants[variant - 1]);
+  }
   // Cooked meshes have their back at high z, so the bed is turned around.
   const bool assetBed =
-      assets && fittedMesh(s, f, x, z, .58f, 1.62f, 2.10f, 1.16f,
-                           assets->guestBed, {1, 1, 1, 1},
-                           RenderCategory::Object, pi);
+      fittedMesh(s, f, x, z, .58f, 1.62f, 2.10f, 1.16f, look, {1, 1, 1, 1},
+                 RenderCategory::Object, pi);
   if (!assetBed) {
     box(s, f, x, z, .28f, 1.5f, 2.1f, .38f, wood);
     box(s, f, x, z, .52f, 1.46f, 2.0f, .23f, cream);
     box(s, f, x, z - .72f, .72f, 1.24f, .42f, .17f,
         {.99f, .97f, .88f, 1});
     box(s, f, x, z - 1.05f, .67f, 1.62f, .13f, 1.0f, wood);
+    box(s, f, x, z + .56f, .50f, 1.66f, .84f, .34f, cover);
   }
-  box(s, f, x, z + .56f, .50f, 1.66f, .84f, .34f, cover);
   const bool assetNightstand =
       assets && fittedMesh(s, f, x + 1.16f, z - .72f, .29f, .50f, .46f, .58f,
                            assets->nightstand, {1, 1, 1, 1},
                            RenderCategory::Object, pi);
   if (!assetNightstand)
     box(s, f, x + 1.16f, z - .72f, .29f, .50f, .46f, .58f, wood);
-  lamp(s, f, x + 1.16f, z - .72f, .58f);
+  lamp(s, f, x + 1.16f, z - .72f, .58f, assets);
 }
 
 // Places parts of one piece of furniture relative to its centre, turned
@@ -162,9 +171,10 @@ struct Fixture {
   }
   bool mesh(float y, float w, float d, float h,
             const std::optional<WorldAssetVisual> WorldAssetSet::*visual,
-            Color tint = {1, 1, 1, 1}) const {
+            Color tint = {1, 1, 1, 1}, float dz = 0) const {
+    const auto at = rotateY({0, 0, dz}, yaw());
     // Parts have their back at low z; cooked meshes have it at high z.
-    return assets && fittedMesh(scene, floor, x, z, y, w, d, h,
+    return assets && fittedMesh(scene, floor, x + at.x, z + at.z, y, w, d, h,
                                 assets->*visual, tint, category, yaw() + pi);
   }
   [[nodiscard]] float yaw() const {
@@ -194,10 +204,11 @@ void furniture(RenderScene &s, const ConstructionObjectView &object,
       bedding.turns = (bedding.turns + 3) % 4;
     const float w = type == "double_bed" ? 1.75f : .85f;
     if (type == "double_bed" &&
-        bedding.mesh(.58f, w, 1.9f, 1.16f, &WorldAssetSet::guestBed)) {
-      bedding.part(0, .50f, .50f, w + .02f, .76f, .34f, teal);
+        bedding.mesh(.58f, w, 1.9f, 1.16f, &WorldAssetSet::guestBed))
       return;
-    }
+    if (type != "double_bed" &&
+        bedding.mesh(.55f, .92f, 1.9f, 1.10f, &WorldAssetSet::singleBed))
+      return;
     bedding.part(0, .02f, .22f, w, 1.86f, .34f, wood);
     bedding.part(0, .04f, .48f, w - .06f, 1.80f, .20f, cream);
     bedding.part(0, .35f, .59f, w - .02f, 1.15f, .10f, teal);
@@ -223,10 +234,14 @@ void furniture(RenderScene &s, const ConstructionObjectView &object,
     f.part(0, -.42f, 1.1f, .06f, .06f, 2.f, steel);
     f.part(0, -.30f, 2.05f, .26f, .26f, .06f, steel);
   } else if (type == "bath") {
+    if (f.mesh(.38f, 1.8f, .84f, .76f, &WorldAssetSet::bathtub))
+      return;
     f.part(0, 0, .30f, 1.8f, .84f, .5f, porcelain);
     f.part(0, 0, .56f, 1.56f, .62f, .04f, {.55f, .78f, .84f, 1});
     f.part(-.82f, 0, .72f, .06f, .10f, .3f, steel);
   } else if (type == "light") {
+    if (f.mesh(.86f, .52f, .52f, 1.72f, &WorldAssetSet::floorLamp))
+      return;
     f.part(0, 0, .05f, .32f, .32f, .06f, steel);
     f.part(0, 0, .75f, .05f, .05f, 1.4f, steel);
     f.part(0, 0, 1.5f, .40f, .40f, .32f, gold);
@@ -237,18 +252,34 @@ void furniture(RenderScene &s, const ConstructionObjectView &object,
       f.part(.75f, 0, .38f, .10f, .6f, .70f, wood);
     }
   } else if (type == "chair") {
+    if (f.mesh(.54f, .54f, .56f, 1.08f, &WorldAssetSet::chair))
+      return;
     f.part(0, 0, .25f, .48f, .48f, .46f, teal);
     f.part(0, -.22f, .70f, .48f, .08f, .5f, teal);
   } else if (type == "plant") {
     plant(s, f.floor, f.x, f.z, assets);
   } else if (type.ends_with("_elevator")) {
     f.part(0, 0, 1.2f, .94f, .94f, 2.4f, steel);
-    f.part(0, .46f, 1.f, .60f, .06f, 2.f, {.30f, .34f, .37f, 1});
+    if (!f.mesh(1.18f, .96f, .16f, 2.36f,
+                type == "service_elevator" ? &WorldAssetSet::serviceElevator
+                                           : &WorldAssetSet::passengerElevator,
+                {1, 1, 1, 1}, .44f))
+      f.part(0, .46f, 1.f, .60f, .06f, 2.f, {.30f, .34f, .37f, 1});
   } else if (type.ends_with("_source")) {
+    if (type == "power_source"
+            ? f.mesh(.42f, .92f, .62f, .84f, &WorldAssetSet::generator)
+            : f.mesh(.75f, .62f, .62f, 1.5f, &WorldAssetSet::waterTank))
+      return;
     f.part(0, 0, .6f, .8f, .8f, 1.2f,
            type == "power_source" ? gold : Color{.27f, .62f, .70f, 1});
   } else {
     // Wall fittings: sconces, alarms and cameras.
+    if (type == "wall_sconce" &&
+        f.mesh(1.7f, .20f, .20f, .60f, &WorldAssetSet::wallSconce))
+      return;
+    if (type == "security_camera" &&
+        f.mesh(2.1f, .24f, .46f, .38f, &WorldAssetSet::securityCamera))
+      return;
     f.part(0, 0, 1.7f, .28f, .28f, .28f,
            type == "fire_alarm" ? Color{.82f, .23f, .20f, 1} : gold);
   }
@@ -441,9 +472,67 @@ Color statusColor(RoomStatus st) {
   }
 }
 
+// Which of WorldAssetSet::guests suit each kind of traveller; 30 onwards are
+// HH_A781-790. Children only come along with families.
+const WorldAssetVisual *guestLook(const std::vector<WorldAssetVisual> &guests,
+                                  const PersonView &person, std::size_t seed) {
+  if (guests.empty())
+    return nullptr;
+  constexpr std::array<std::array<std::size_t, 4>, 20> looks{{
+      {20, 21, 2, 3},   // BudgetLeisure
+      {4, 5, 20, 21},   // Backpacker
+      {0, 1, 18, 19},   // BusinessTraveler
+      {0, 1, 14, 15},   // ExecutiveBusiness
+      {6, 7, 8, 9},     // CoupleLeisure
+      {8, 9, 32, 33},   // FamilyLeisure
+      {22, 23, 14, 15}, // LuxuryLeisure
+      {24, 25, 0, 1},   // ConferenceDelegate
+      {2, 3, 12, 13},   // GroupTourTraveler
+      {20, 21, 18, 19}, // AirportTransitTraveler
+      {34, 35, 6, 7},   // WellnessTraveler
+      {14, 15, 22, 23}, // VipCelebrity
+      {18, 19, 12, 13}, // CriticReviewer
+      {30, 31, 16, 17}, // DigitalNomad
+      {18, 19, 24, 25}, // BleisureTraveler
+      {18, 19, 28, 29}, // ExtendedStayGuest
+      {38, 39, 38, 39}, // AirlineCrew
+      {36, 37, 26, 27}, // WeddingGuest
+      {12, 13, 6, 7},   // StaycationGuest
+      {20, 21, 4, 5},   // SportsTeamTraveler
+  }};
+  const auto party = static_cast<std::size_t>(std::max(0, person.partyIndex));
+  std::size_t index = 0;
+  if (person.profile.archetype == GuestArchetype::FamilyLeisure && party >= 2) {
+    index = 10 + party % 2;
+  } else {
+    const auto &options = looks[std::min(
+        static_cast<std::size_t>(person.profile.archetype), looks.size() - 1)];
+    index = options[((seed >> 9) + party) % options.size()];
+  }
+  return &guests[index % guests.size()];
+}
+
+const WorldAssetVisual *personLook(const WorldAssetSet *assets,
+                                   const PersonView &person, std::size_t seed) {
+  if (!assets)
+    return nullptr;
+  if (person.kind == PersonKind::Guest)
+    return guestLook(assets->guests, person, seed);
+  const auto &team = person.kind == PersonKind::Receptionist
+                         ? assets->receptionists
+                     : person.kind == PersonKind::Housekeeper
+                         ? assets->housekeepers
+                         : assets->maintenance;
+  return team.empty() ? nullptr : &team[seed % team.size()];
+}
+
 Color diagnosticGoodness(float value) {
   const float v = std::clamp(value, 0.0f, 1.0f);
-  return {.85f - .55f * v, .28f + .40f * v, .22f + .22f * v, 1};
+  // Red through amber to green, bright enough to read at any zoom.
+  if (v < .5f)
+    return {.86f + .22f * v, .26f + .92f * v, .20f + .04f * v, 1};
+  const float up = 2 * v - 1;
+  return {.97f - .70f * up, .72f, .22f + .20f * up, 1};
 }
 } // namespace
 
@@ -533,6 +622,9 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
         box(s, f, x - .40f, z, 1.18f, .14f, .14f, .09f, gold);
       }
     } else if (t.kind == TileKind::SupplyCloset) {
+      if (assets && fittedMesh(s, f, x, z, .85f, .92f, .50f, 1.7f,
+                               assets->linenShelf))
+        continue;
       box(s, f, x, z, .8f, .8f, .75f, 1.6f, wood);
       for (int i = 0; i < 3; ++i)
         box(s, f, x, z - .04f, .30f + static_cast<float>(i) * .48f, .70f,
@@ -618,9 +710,9 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
     else
       box(s, f, left + 1.15f, back + 1.75f, .10f, 2.2f, 1.7f, .03f, rug,
           RenderCategory::Floor);
-    bed(s, f, left + 1.05f, back + 1.12f, cover, assets);
+    bed(s, f, left + 1.05f, back + 1.12f, cover, assets, r.id);
     if (r.beds > 1 && w >= 8)
-      bed(s, f, right - 1.55f, back + 1.12f, cover, assets);
+      bed(s, f, right - 1.55f, back + 1.12f, cover, assets, r.id);
 
     // Bathroom fixtures remain presentation-only; room simulation owns baths.
     if (r.baths > 0) {
@@ -649,8 +741,12 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
     if (!(assets && fittedMesh(s, f, deskX, front - .32f, .47f, 1.45f, .60f,
                                .80f, assets->guestDesk)))
       box(s, f, deskX, front - .32f, .80f, 1.45f, .56f, .12f, wood);
-    box(s, f, deskX, front - .95f, .32f, .46f, .46f, .44f, cover);
-    box(s, f, deskX, front - 1.15f, .74f, .46f, .07f, .46f, cover);
+    if (!(assets && fittedMesh(s, f, deskX, front - .95f, .54f, .50f, .52f,
+                               1.08f, assets->chair, {1, 1, 1, 1},
+                               RenderCategory::Object, pi))) {
+      box(s, f, deskX, front - .95f, .32f, .46f, .46f, .44f, cover);
+      box(s, f, deskX, front - 1.15f, .74f, .46f, .07f, .46f, cover);
+    }
     plant(s, f, right - .40f, back + .40f, assets);
     box(s, f, static_cast<float>(r.door.x) + .5f,
         static_cast<float>(r.door.y) + .5f, .05f, .7f, .7f, .09f,
@@ -677,7 +773,6 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
       furniture(s, object, assets);
   }
 
-  // Characters remain procedural until the skinned-mesh/animation runtime exists.
   for (const auto &p : snapshot.people) {
     if (p.state == PersonState::CheckedOut || p.state == PersonState::OffDuty)
       continue;
@@ -728,17 +823,20 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
         cap = {.98f, .80f, .24f, 1};
       }
     }
+    std::optional<Color> diagnosis;
     if (c.overlay == Overlay::GuestSatisfaction && p.kind == PersonKind::Guest)
-      shirt = diagnosticGoodness(static_cast<float>(p.satisfaction) / 100.0f);
+      diagnosis = diagnosticGoodness(static_cast<float>(p.satisfaction) / 100.0f);
     if (c.overlay == Overlay::StaffUtilization && p.kind != PersonKind::Guest) {
       const bool active = p.state == PersonState::Working ||
                           p.state == PersonState::Traveling;
-      shirt = diagnosticGoodness(active ? 1.0f : 0.0f);
+      diagnosis = diagnosticGoodness(active ? 1.0f : 0.0f);
     }
     if (c.overlay == Overlay::QueueWait) {
       const float pressure = std::min(1.0f, static_cast<float>(p.queueWaitSeconds) / 300.0f);
-      shirt = diagnosticGoodness(1.0f - pressure);
+      diagnosis = diagnosticGoodness(1.0f - pressure);
     }
+    if (diagnosis)
+      shirt = *diagnosis;
     const float stride =
         !c.reducedMotion && p.state == PersonState::Traveling
             ? .10f *
@@ -746,6 +844,40 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
                                1.2f +
                            static_cast<float>(p.id % 11))
             : 0;
+    // Unhappy guests are visible without opening an overlay.
+    const auto satisfactionMarker = [&](float y) {
+      if (p.satisfaction < 45)
+        box(s, f, x, z, y, .20f, .20f, .20f,
+            p.satisfaction < 25 ? Color{.90f, .22f, .18f, 1}
+                                : Color{.98f, .66f, .16f, 1});
+    };
+    if (const auto *model = personLook(assets, p, look)) {
+      const Vec3 size = model->localBounds.max - model->localBounds.min;
+      // Walkers look where they are going and bounce along; others face the camera.
+      const auto dx = static_cast<float>(p.destination.x - p.position.x),
+                 dz = static_cast<float>(p.destination.y - p.position.y);
+      const bool walking = p.state == PersonState::Traveling &&
+                           p.destination.floor == f && (dx != 0 || dz != 0);
+      if (fittedMesh(s, f, x, z, size.y * .5f + std::abs(stride) * .8f, size.x,
+                     size.z, size.y, *model, {1, 1, 1, 1},
+                     RenderCategory::Object,
+                     walking ? std::atan2(-dx, -dz) : -.25f * pi)) {
+        if (diagnosis) {
+          // A coloured mat and marker keep the person recognisable.
+          box(s, f, x, z, .15f, .84f, .84f, .08f, *diagnosis);
+          box(s, f, x, z, size.y + .28f, .28f, .28f, .28f, *diagnosis);
+        }
+        if (p.kind != PersonKind::Guest)
+          continue;
+        if (p.state == PersonState::Traveling ||
+            p.state == PersonState::Waiting)
+          fittedMesh(s, f, x + .52f, z + .10f, .34f, .42f, .26f, .68f,
+                     assets->suitcase);
+        if (!diagnosis)
+          satisfactionMarker(size.y + .22f);
+        continue;
+      }
+    }
     box(s, f, x - .11f, z + stride, .34f, .17f, .20f, .50f, legs);
     box(s, f, x + .11f, z - stride, .34f, .17f, .20f, .50f, legs);
     box(s, f, x, z, .84f, .44f, .28f, .54f, shirt);
@@ -760,11 +892,7 @@ void buildWorldScene(RenderScene &s, const SimulationView &snapshot,
       if (p.state == PersonState::Traveling || p.state == PersonState::Waiting)
         box(s, f, x + .47f, z + .10f, .36f, .18f, .32f, .46f,
             outfits[look / 700 % outfits.size()]);
-      // Unhappy guests are visible without opening an overlay.
-      if (p.satisfaction < 45)
-        box(s, f, x, z, 1.95f, .20f, .20f, .20f,
-            p.satisfaction < 25 ? Color{.90f, .22f, .18f, 1}
-                                : Color{.98f, .66f, .16f, 1});
+      satisfactionMarker(1.95f);
     } else {
       box(s, f, x, z - .15f, .84f, .20f, .03f, .40f, {.98f, .96f, .90f, 1});
     }
